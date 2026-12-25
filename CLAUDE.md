@@ -18,6 +18,7 @@ Commands are added as each phase lands. Keep this list current.
 | Backend tests (unit + Testcontainers; needs Docker) | `mvn -f backend verify` |
 | Run backend locally | `mvn -f backend spring-boot:run` (env from `.env`) |
 | Web dev server | `npm --prefix web run dev` |
+| Web typecheck | `npm --prefix web run typecheck` |
 | Web tests | `npm --prefix web test` |
 | Web build | `npm --prefix web run build` |
 | Full stack locally | `docker compose -f deploy/docker-compose.yml up --build` |
