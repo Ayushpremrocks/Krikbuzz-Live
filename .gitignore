@@ -1,0 +1,29 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Java / Maven
+backend/target/
+*.class
+*.log
+
+# Node / web
+node_modules/
+web/dist/
+web/dev-dist/
+web/test-results/
+web/playwright-report/
+coverage/
+
+# k6 output
+loadtest/results/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
