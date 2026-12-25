@@ -46,14 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The backend lands later in Phase 1. Until backend/pom.xml exists this job
-      # reports that it skipped instead of failing, and runs fully afterwards.
-      - id: present
-        run: |
-          if [ -f backend/pom.xml ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; echo "::notice::backend/pom.xml not present yet; skipping backend build"; fi
-
-      - if: steps.present.outputs.exists == 'true'
-        uses: actions/setup-java@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
@@ -61,14 +54,124 @@ jobs:
 
       # GitHub-hosted Ubuntu runners include Docker, which Testcontainers needs
       # for real PostgreSQL and Redis.
-      - if: steps.present.outputs.exists == 'true'
-        run: mvn -B -ntp -f backend verify
+      - run: ./mvnw -B -ntp verify
+        working-directory: backend
 
-      - if: failure() && steps.present.outputs.exists == 'true'
+      - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: backend-test-reports
-          path: |
-            backend/target/surefire-reports
-            backend/target/failsafe-reports
+          path: backend/target/surefire-reports
           retention-days: 7
+
+  images:
+    name: Build and push images (amd64 + arm64)
+    needs: [web, backend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      api: ${{ steps.names.outputs.api }}
+      web: ${{ steps.names.outputs.web }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # GHCR image names must be lowercase.
+      - id: names
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          {
+            echo "api=ghcr.io/$owner/krikbuzz-api:${GITHUB_SHA}"
+            echo "web=ghcr.io/$owner/krikbuzz-web:${GITHUB_SHA}"
+            echo "api_latest=ghcr.io/$owner/krikbuzz-api:latest"
+            echo "web_latest=ghcr.io/$owner/krikbuzz-web:latest"
+          } >> "$GITHUB_OUTPUT"
+
+      # Build stages run natively; QEMU is only needed for the small arm64 runtime layers.
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: backend
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.names.outputs.api }}
+            ${{ steps.names.outputs.api_latest }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/caddy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.names.outputs.web }}
+            ${{ steps.names.outputs.web_latest }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+  deploy:
+    name: Rolling deploy to EC2
+    needs: images
+    # Turned on by setting the repository variable DEPLOY_ENABLED=true once the server exists.
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Pinned host key, so a spoofed server cannot receive the deploy.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Upload deploy files
+        env:
+          TARGET: ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$TARGET" 'mkdir -p ~/krikbuzz/caddy'
+          scp -i ~/.ssh/deploy_key deploy/docker-compose.yml deploy/docker-compose.prod.yml deploy/rolling_deploy.sh "$TARGET:~/krikbuzz/"
+          scp -i ~/.ssh/deploy_key deploy/caddy/Caddyfile "$TARGET:~/krikbuzz/caddy/"
+
+      - name: Roll out one instance at a time
+        env:
+          TARGET: ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}
+          API_IMAGE: ${{ needs.images.outputs.api }}
+          WEB_IMAGE: ${{ needs.images.outputs.web }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$TARGET" "chmod +x ~/krikbuzz/rolling_deploy.sh && API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' ~/krikbuzz/rolling_deploy.sh"
+
+      # ws_smoke.mjs uses the global WebSocket client (Node 22+).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Smoke test the live link
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$BASE_URL/api/health"
+          node scripts/ws_smoke.mjs "$BASE_URL"
