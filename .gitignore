@@ -27,3 +27,4 @@ loadtest/results/
 *.iml
 .DS_Store
 Thumbs.db
+*.tsbuildinfo
