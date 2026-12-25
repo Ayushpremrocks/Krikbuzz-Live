@@ -24,6 +24,12 @@ Commands are added as each phase lands. Keep this list current.
 | Full stack locally (Caddy, app1, app2, Redis, Postgres) | `SITE_ADDRESS=:80 docker compose -f deploy/docker-compose.yml --profile localdb up -d --build` |
 | WebSocket smoke test (both instances, close codes) | `node scripts/ws_smoke.mjs http://localhost` |
 | Contract test | `BASE_URL=https://<host> scripts/contract_test.sh` |
+| Rolling deploy (on the server, in `~/krikbuzz`) | `API_IMAGE=... WEB_IMAGE=... ./rolling_deploy.sh` (CI runs this on every push to `main` once `DEPLOY_ENABLED=true`) |
+| Lint the CI workflow | `MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -w "$PWD"):/repo" -w /repo rhysd/actionlint:latest` |
+
+## Deployment notes
+- Production Caddy runs the official image with `deploy/caddy` and `deploy/www` mounted (`docker-compose.prod.yml`). It is **never restarted** by a deploy: web releases swap the `www/current` symlink, and config changes use `caddy reload`.
+- Apps drain before stopping: they report not-ready, then keep serving for `SHUTDOWN_DRAIN` (6s). Caddy health-checks `/actuator/health/readiness`, which is reached on the internal network only. Measured: 0 failed out of 633 requests during a full rollout.
 
 ## How we work
 1. Work one phase at a time. A phase is done only when its tests pass, the app runs, there is proof (command output) and the work is committed.
