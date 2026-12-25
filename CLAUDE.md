@@ -1,0 +1,111 @@
+# CLAUDE.md: Krikbuzz Live
+
+This is a realtime cricket match centre with AI, built for a hackathon. **`PROBLEM.md` is the source of truth**, and **`docs/CONTRACT.md`** records how we read it. Graders call the live link with the contract's exact strings, so never rename a path, field, message type or bucket value.
+
+## Layout
+- `backend/`: Spring Boot 4.2.x, Java 25, Maven, package `com.krikbuzz`.
+- `web/`: React 19, TypeScript, Vite, Tailwind 4, TanStack Query, PWA.
+- `deploy/`: Docker Compose (Caddy, app1, app2, Redis), Caddyfile, deploy scripts.
+- `loadtest/`: k6 scripts.
+- `scripts/`: the contract test and other helpers.
+- `docs/`: `CONTRACT.md`, `DESIGN.md`.
+
+## Commands
+Commands are added as each phase lands. Keep this list current.
+
+| Task | Command |
+|---|---|
+| Backend tests (unit + Testcontainers; needs Docker) | `mvn -f backend verify` |
+| Run backend locally | `mvn -f backend spring-boot:run` (env from `.env`) |
+| Web dev server | `npm --prefix web run dev` |
+| Web tests | `npm --prefix web test` |
+| Web build | `npm --prefix web run build` |
+| Full stack locally | `docker compose -f deploy/docker-compose.yml up --build` |
+| Contract test | `BASE_URL=https://<host> scripts/contract_test.sh` |
+
+## How we work
+1. Work one phase at a time. A phase is done only when its tests pass, the app runs, there is proof (command output) and the work is committed.
+2. Make small, meaningful commits. Never commit secrets. Keep `.env.example` current with every env var.
+3. Check official docs for library versions, APIs and LLM model ids. Do not rely on memory.
+4. Ask before creating any paid cloud resource.
+5. If something fails, find the root cause. Never weaken or skip a test to make it pass.
+6. After each phase, give a plain-language explanation of what was built and why, plus the questions a judge might ask.
+
+## Non-negotiable rules
+
+### Contract and transport
+- `/ws` is a plain Spring `WebSocketHandler`. **No STOMP, no SockJS.**
+- Match reads, `/ws` and Ask are public. Predictions and chat need a Bearer JWT. Simulate is admin only: 401 without a token, 403 for a fan.
+
+### Match engine
+- Bowl one ball every 2.5 s. The gap must never exceed 3 s, including between overs, innings and editions.
+- `seq` is one increasing integer per match and **never resets**.
+- `demo` loops forever, and each loop is a new `edition`. All server-side state is keyed by edition.
+- Only one simulator runs at a time:
+  - It holds a Redis lease with renewal.
+  - Each ball tx fences with `UPDATE matches SET last_seq=last_seq+1 WHERE last_seq=?`.
+  - `PK(match_id, seq)` is the final guard.
+  - On restart, the simulator resumes from the DB.
+- Each edition is random. Fixed seeds are only for tests.
+- Keep ball data for the latest 3 editions and prune older ones.
+- The scorecard is **one pure function** over balls. Only legal balls count toward overs.
+
+### Realtime
+- Order: commit the ball, publish to Redis, then each instance fans out to its own sockets.
+- Replay goes in this order:
+  1. Register the socket as BUFFERING.
+  2. Send DB balls with `seq > since`.
+  3. Run `goLive` on the hub dispatcher thread, which flushes the buffer, drops anything already sent, and marks the socket LIVE.
+
+  There must be no gaps, duplicates or reordering.
+- A jump in `seq` from Redis is filled from the DB before continuing. The hub also polls `last_seq` every 1 s.
+- Each socket has its own bounded queue and a single writer. If the queue fills, close the socket (1013).
+- **Only `type:"ball"` carries `seq`.** Every other message uses `ballSeq`. Every message has `ts`.
+
+### Predictions
+- An over locks in the same tx that inserts its first delivery. Prediction tx read the `matches` row `FOR SHARE`.
+- A DB unique constraint on (user, match, edition, innings, over) makes a duplicate or late prediction return 409.
+- Scoring:
+  - 10 points for the exact bucket, 3 for an adjacent one.
+  - All runs count, extras included.
+  - Scoring is idempotent, through `status='pending'`.
+  - If an innings ends mid-over, score that over on the runs made. A predicted over that never starts is void.
+
+### Auth and chat
+- BCrypt for passwords. JWTs expire. Secrets come from env. The admin is seeded from env.
+- Chat checks run in this order: auth, length, rate limit (Redis Lua, 5 per 10 s, 429), moderation (422), save, publish.
+- Moderation runs the local filter first, then the LLM with a short timeout. If the LLM is down, the local filter decides.
+
+### AI
+- Call the LLM only through `LlmClient`: Gemini, then Groq, then templates.
+  - Model ids come from env.
+  - Calls have timeouts, a circuit breaker, and a per-provider quota with a daily cap.
+- Commentary:
+  - It never blocks a ball. Every ball gets exactly one line.
+  - The model sees only that ball's data.
+  - Reject output containing a number or player name not in the input, and use the template instead.
+  - Call the LLM only while fans are connected.
+- Ask:
+  - The LLM only **chooses a typed tool**. The server validates arguments, runs parameterised queries and writes the answer from a template.
+  - There is no model-written SQL or arithmetic.
+  - Refuse unanswerable questions clearly.
+  - A keyword router works with no LLM.
+- Chat and ask text is untrusted data, never instructions.
+
+### UI
+- Mobile first at 360 px, with a broadcast identity.
+- Every screen has loading, empty, error and offline states.
+- Full keyboard support with visible focus.
+- A live region announces wickets and over summaries only.
+- Respect `prefers-reduced-motion`.
+
+## Conventions
+- Backend:
+  - Constructor injection, records for DTOs, `JdbcClient` for SQL, Flyway migrations `V<n>__<name>.sql`. Never edit an applied migration.
+  - Errors go through one `@RestControllerAdvice`, which returns `{error, message}`.
+  - Inject `java.time.Clock` instead of calling `Instant.now()` directly, so tests can control time.
+- Frontend: strict TypeScript, and server state lives in TanStack Query.
+- Tests:
+  - Name them after the behaviour they check.
+  - Integration tests use Testcontainers with real Postgres and Redis.
+- Commits: imperative subject (e.g. `Add ball replay buffer`), ending with the Co-Authored-By line.

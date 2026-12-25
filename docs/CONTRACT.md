@@ -1,0 +1,208 @@
+# Krikbuzz Live: contract notes
+
+`PROBLEM.md` is the source of truth. This file records how we read every part of its **Required contract** and every decision the contract leaves open. Graders call these paths with these exact strings, so **never rename a path, field, message type or bucket value**.
+
+Items marked **(+)** are additions the contract does not require. Everything not marked comes directly from `PROBLEM.md`.
+
+## Conventions
+
+- JSON everywhere, UTF-8, `camelCase` field names.
+- Auth: `Authorization: Bearer <jwt>`. The token is a JWT signed with HS256, expires after 12 hours and carries the claims `sub` (user id), `role` and `name`.
+- Roles: `fan` (the default) and `admin`. Signup never sets the role, and a `role` field in the signup body is ignored. The admin is seeded from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+- Every error response has the body `{"error":"<code>","message":"<human text>"}`.
+
+| Status | `error` code | When |
+|---|---|---|
+| 400 | `validation_failed` | Bad or missing input |
+| 401 | `unauthorized` | Missing, invalid or expired token; wrong login |
+| 403 | `forbidden` | Authenticated but the wrong role |
+| 404 | `not_found` | Unknown match or route |
+| 409 | `conflict` | Duplicate email, duplicate prediction, or prediction for an over that has started |
+| 422 | `moderation_blocked` | Chat message judged abusive |
+| 429 | `rate_limited` | Too many requests. The response includes a `Retry-After` header in seconds. |
+
+- The only match id is `demo`. Any other id returns 404 (REST) or close code 4404 (WS).
+
+## REST endpoints
+
+### `GET /api/health`
+Returns 200 `{"status":"ok"}`. Public.
+
+### `POST /api/auth/signup`
+Body: `{email, password, name}`.
+
+| Field | Rule |
+|---|---|
+| `email` | Valid format, case-insensitive, unique |
+| `password` | 8–72 characters (72 is BCrypt's limit) |
+| `name` | 1–40 characters after trimming |
+
+- Success: **201** `{"token":"...","user":{"id":1,"email":"...","name":"...","role":"fan"}}`.
+- 400 for invalid input, 409 if the email is already registered.
+
+### `POST /api/auth/login`
+Body: `{email, password}`. Returns **200** with the same body as signup, or 401 for wrong credentials.
+
+### `GET /api/matches`
+Public. Returns:
+```json
+{"matches":[{"id":"demo","title":"...","status":"live","edition":42,
+  "teams":{"home":"...","away":"..."},"score":{"innings":1,"runs":87,"wickets":2,"overs":"10.3"}}]}
+```
+
+### (+) `GET /api/matches/:id`
+Public. Returns the match detail plus the full computed scorecard (batting, bowling, extras, fall of wickets, target and result) for the current edition.
+
+### `GET /api/matches/:id/balls?since=<seq>`
+Public. Returns `{"balls":[ ... ]}`: every retained ball with `seq > since`, in ascending `seq` order.
+- If `since` is omitted, it is treated as `0`, so the response holds every retained ball.
+- Retention is the latest 3 editions. If `since` is older than that, the response starts at the oldest retained ball.
+- 400 if `since` is not a non-negative integer. 404 for an unknown match.
+- Each ball object has exactly the shape of the WebSocket `ball` message (below), plus `commentary` (string or null).
+
+### `POST /api/matches/:id/predictions`
+Needs a token, otherwise 401. Body: `{innings, over, bucket}`.
+
+| Field | Rule |
+|---|---|
+| `innings` | `1` or `2` |
+| `over` | **1-based**, `1`–`20`. Over 5 is the deliveries shown as 4.1–5.0. |
+| `bucket` | Exactly `"0-5"`, `"6-10"` or `"11+"` |
+
+- The prediction binds to the **current edition** on the server. Once an edition's final ball is bowled, predictions bind to the next edition, which starts on the next tick.
+- Any over that has **not yet started** in that edition can be predicted. The UI offers only the next over.
+- Success: **201** `{"id":..,"edition":..,"innings":..,"over":..,"bucket":"6-10","status":"pending"}`.
+- 400 for invalid fields. **409** if this user already predicted that over, or the over has already started (it is locked).
+
+### (+) `GET /api/matches/:id/predictions/open`
+The token is optional. Returns `{"edition":..,"innings":..,"over":..,"ballsUntilLock":..,"myPrediction":null|{...}}`.
+
+### `GET /api/matches/:id/leaderboard`
+Public. Returns:
+```json
+{"leaderboard":[{"rank":1,"userId":7,"name":"Asha","points":43,"predictions":12}]}
+```
+- Points are cumulative across all editions of the match.
+- Ranking is competition ranking (1, 1, 3), ordered by points descending, then name.
+- Shows the top 50.
+
+### `POST /api/matches/:id/chat`
+Body: `{text}`. The server checks in this order:
+
+| Order | Check | Failure |
+|---|---|---|
+| 1 | Token | 401 |
+| 2 | Trimmed length 1–280 | 400 |
+| 3 | Rate limit: 5 per 10 s per user, Redis sliding window | 429 |
+| 4 | Moderation: local filter, then LLM | 422 |
+
+If every check passes, the message is saved and published.
+- Success: **201** `{"id":..,"user":{"id":..,"name":".."},"text":"..","createdAt":".."}`.
+- Every request that passes checks 1 and 2 counts toward the rate limit, including ones moderation then rejects.
+
+### (+) `GET /api/matches/:id/chat?limit=50`
+Public. Returns `{"messages":[...]}`, newest last.
+
+### `POST /api/matches/:id/ask`
+Public, IP rate limited to 10 per minute (429). Body: `{question}`, 1–300 characters, otherwise 400.
+- Returns **200** `{"answer":"..."}`.
+- Answers come only from stored data for the current edition.
+- If the data cannot answer the question, the response is still 200 and the `answer` says clearly that the match data cannot answer it.
+
+### `POST /api/matches/:id/simulate`
+Admin only: 401 without a token, **403** for a fan. Optional body `{"action":"status"|"restart"}`. The default is `status`.
+- `restart` ends the current edition now (result `abandoned`) and starts a new edition on the next tick. `seq` keeps increasing.
+- Returns **200** `{"status":"running","edition":..,"lastSeq":..,"leaseHolder":"app1"}`.
+
+## WebSocket: `/ws?matchId=<id>&since=<seq>`
+
+- Public: no token. Plain WebSocket. **No STOMP, no SockJS.**
+- Every server message is a JSON text frame with `type` and `ts` (server send time, epoch ms).
+- **Only `type:"ball"` messages carry a field named `seq`.** Every other message refers to a ball with `ballSeq`.
+
+### Connection sequence
+1. The server sends `{"type":"hello","matchId":"demo","edition":42,"latestSeq":10345,"instance":"app2","ts":...}`.
+2. If `since` was given, the server replays every retained ball with `seq > since`, in order. After each replayed ball comes that ball's stored `commentary` message, if it has one.
+3. The server sends `{"type":"caught_up","lastSeq":10345,"ts":...}`. This also happens when there was nothing to replay or `since` was omitted.
+4. Live messages follow.
+
+There are no gaps, duplicates or reordering between replay and live (see `docs/DESIGN.md`).
+
+If `since` is ahead of the server (`since > latestSeq`), the connection simply goes live. `latestSeq` in `hello` lets the client notice.
+
+| Close code | Meaning |
+|---|---|
+| 4400 | `since` is not a non-negative integer, or `matchId` is missing |
+| 4404 | Unknown match |
+| 1013 | The client was too slow and its outbound queue filled. It should reconnect with `since`. |
+| 1012 | The server is restarting. The client should reconnect with `since`. |
+
+### `ball`
+```json
+{"type":"ball","seq":10346,"matchId":"demo","edition":42,"innings":1,
+ "over":11,"ballInOver":4,"overs":"10.4",
+ "batter":"R. Kale","nonStriker":"D. Mistry","bowler":"S. Rao",
+ "runsBat":1,"extras":null,"totalRuns":1,"isLegal":true,"freeHit":false,
+ "wicket":null,
+ "score":{"runs":88,"wickets":2,"legalBalls":64,"overs":"10.4","runRate":8.25},
+ "target":null,"createdAt":1767225600123,"ts":1767225600140}
+```
+
+| Field | Meaning |
+|---|---|
+| `over` | 1-based over number |
+| `ballInOver` | Count of legal balls bowled so far in this over, 0–6 |
+| `extras` | `{"type":"wide"\|"noball"\|"bye"\|"legbye","runs":n}` or `null` |
+| `wicket` | `{"kind":"bowled"\|"caught"\|"lbw"\|"runout"\|"stumped","playerOut":"..","fielder":".."\|null}` or `null` |
+| `score` | The innings state after this ball, from the pure scorecard function |
+| `createdAt` | Commit time of the ball |
+| `ts` | Send time of this message |
+
+### Other message types
+| type | Fields |
+|---|---|
+| `commentary` | `ballSeq, text, source` (`llm`\|`template`) |
+| `chat` | `id, user{id,name}, text, createdAt` |
+| `prediction_window` | `edition, innings, over, status` (`open`\|`locked`), `ballSeq` |
+| `prediction_scored` | `edition, innings, over, runs, bucket, ballSeq` |
+| `leaderboard` | `top[]`, with the same item shape as REST |
+| `match_event` | `kind` (`edition_start`\|`innings_end`\|`result`), details, `ballSeq` |
+| `innings_summary` | `edition, innings, summary, highlights[3]` (Phase 8) |
+| `heartbeat` | Sent every 15 s, alongside WS ping frames |
+| `pong` | The reply to a client `{"type":"ping"}` |
+
+## Match rules (simulator)
+
+- A ball is bowled every 2.5 s, and the gap is never more than 3 s, including between overs, innings and editions.
+- `demo` loops forever. Each loop is a new `edition`, with fresh random squads and outcomes.
+- `seq` never resets across editions or restarts.
+- T20 rules: 20 overs, 10 wickets, at most 4 overs per bowler, no bowler bowls two overs in a row.
+  - Wides and no-balls are not legal balls. A no-ball gives a free hit.
+  - The chase ends as soon as the target is reached.
+  - Tie result: `"Match tied"`, with no super over, so innings is always 1 or 2.
+
+## Predictions
+
+| Rule | How it works |
+|---|---|
+| Lock | An over locks in the **same DB transaction** that inserts its first delivery. |
+| Scoring | Uses all runs in the over, extras included. |
+
+| Actual bucket compared with predicted | Points |
+|---|---|
+| Same bucket | 10 |
+| Adjacent bucket (`0-5`↔`6-10`, `6-10`↔`11+`) | 3 |
+| Otherwise | 0 |
+
+- If an innings ends mid-over, that over is scored on the runs made.
+- A predicted over that never starts is **void** and scores 0 points.
+- Scoring is idempotent.
+
+## Data retention
+
+- Balls (with their commentary) and chat are kept for the **latest 3 editions**. Older editions are pruned when a new edition starts.
+- Users and predictions are kept, because the leaderboard needs them.
+
+## Players
+
+All teams and players are fictional.
