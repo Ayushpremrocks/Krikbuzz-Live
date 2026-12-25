@@ -2,7 +2,8 @@
 # Multi-arch (amd64 locally, arm64 on the Graviton EC2 instance).
 
 # ---- Build: compile and package with Maven (tests run in CI, not here) ----
-FROM maven:3.10-eclipse-temurin-25 AS build
+# Build stage runs on the builder's native CPU: the jar is architecture-independent.
+FROM --platform=$BUILDPLATFORM maven:3.10-eclipse-temurin-25 AS build
 WORKDIR /src
 COPY pom.xml .
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -q dependency:go-offline
