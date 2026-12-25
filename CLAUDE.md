@@ -21,7 +21,8 @@ Commands are added as each phase lands. Keep this list current.
 | Web typecheck | `npm --prefix web run typecheck` |
 | Web tests | `npm --prefix web test` |
 | Web build | `npm --prefix web run build` |
-| Full stack locally | `docker compose -f deploy/docker-compose.yml up --build` |
+| Full stack locally (Caddy, app1, app2, Redis, Postgres) | `SITE_ADDRESS=:80 docker compose -f deploy/docker-compose.yml --profile localdb up -d --build` |
+| WebSocket smoke test (both instances, close codes) | `node scripts/ws_smoke.mjs http://localhost` |
 | Contract test | `BASE_URL=https://<host> scripts/contract_test.sh` |
 
 ## How we work
