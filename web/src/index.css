@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+/* Broadcast palette: floodlit night (navy), pitch green, scorebug saffron, and a
+   six/wicket accent pair. Tokens are refined in Phase 7; names stay stable. */
+@theme {
+  --color-night-950: #070e22;
+  --color-night-900: #0b1530;
+  --color-night-800: #13204a;
+  --color-night-700: #1e2f63;
+  --color-pitch-500: #2f9e5b;
+  --color-pitch-400: #46c078;
+  --color-saffron-400: #ffb627;
+  --color-saffron-300: #ffc95c;
+  --color-six-400: #7c5cff;
+  --color-wicket-500: #d7263d;
+  --color-chalk: #f4f6fb;
+  --color-mist: #a9b4d0;
+
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-night-950 text-chalk font-body antialiased;
+    min-height: 100dvh;
+  }
+  /* Visible focus everywhere, never removed. */
+  :focus-visible {
+    outline: 3px solid var(--color-saffron-400);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
