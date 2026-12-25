@@ -1,0 +1,107 @@
+# Krikbuzz Live production stack: Caddy + two Spring Boot instances + Redis.
+# PostgreSQL is external (RDS in production). For a fully local stack add the
+# `localdb` profile:  docker compose --profile localdb up --build
+#
+# Settings come from deploy/.env (copy from ../.env.example).
+
+name: krikbuzz
+
+x-app: &app
+  image: ${API_IMAGE:-krikbuzz-api:local}
+  build:
+    context: ../backend
+  restart: unless-stopped
+  env_file:
+    - path: ./.env
+      required: false
+  environment: &app-env
+    DB_URL: ${DB_URL:-jdbc:postgresql://postgres:5432/krikbuzz}
+    DB_USER: ${DB_USER:-krikbuzz}
+    DB_PASSWORD: ${DB_PASSWORD:-krikbuzz}
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+  depends_on:
+    redis:
+      condition: service_healthy
+    # Only present with the localdb profile; ignored in production where RDS is used.
+    postgres:
+      condition: service_healthy
+      required: false
+  mem_limit: 1100m
+  stop_grace_period: 30s
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  caddy:
+    image: ${WEB_IMAGE:-krikbuzz-web:local}
+    build:
+      context: ..
+      dockerfile: deploy/caddy/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 256m
+    logging: *logging
+
+  app1:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: app1
+
+  app2:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: app2
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # Pub/sub, rate limits, the simulator lease and short caches: nothing here must survive
+    # a restart, so persistence is off. noeviction means a lease or rate-limit key is never
+    # silently dropped under memory pressure.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "200mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    mem_limit: 256m
+    logging: *logging
+
+  # Local development only (production uses Amazon RDS).
+  postgres:
+    image: postgres:18-alpine
+    profiles: ["localdb"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: krikbuzz
+      POSTGRES_USER: krikbuzz
+      POSTGRES_PASSWORD: krikbuzz
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U krikbuzz -d krikbuzz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pgdata:
