@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: krikbuzz
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/krikbuzz}
+    username: ${DB_USER:krikbuzz}
+    password: ${DB_PASSWORD:krikbuzz}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: 5000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+  flyway:
+    enabled: true
+  lifecycle:
+    # Give in-flight requests and socket close frames time to finish during rolling deploys.
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  # Caddy terminates TLS and sets X-Forwarded-*; trust it so scheme and client IP are right.
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+krikbuzz:
+  instance-id: ${INSTANCE_ID:local}
