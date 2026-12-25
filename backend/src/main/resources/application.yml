@@ -42,3 +42,6 @@ management:
 
 krikbuzz:
   instance-id: ${INSTANCE_ID:local}
+  # On SIGTERM: report not-ready, keep serving this long so Caddy moves traffic away,
+  # then shut down gracefully. Must exceed Caddy's health_interval (2s).
+  shutdown-drain: ${SHUTDOWN_DRAIN:6s}

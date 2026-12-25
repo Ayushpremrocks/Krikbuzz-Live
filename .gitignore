@@ -28,3 +28,6 @@ loadtest/results/
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
+
+# Deployed web releases on the server
+deploy/www/

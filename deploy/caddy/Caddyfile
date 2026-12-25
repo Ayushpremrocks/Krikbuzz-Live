@@ -4,8 +4,10 @@
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip
 
-	# Both Spring Boot instances. Active health checks drop an instance that is restarting,
-	# and lb_try_duration retries a request on the other instance during a rolling deploy.
+	# Both Spring Boot instances. The active health check uses readiness (reached directly
+	# on the internal network; /actuator is never routed publicly). On shutdown an instance
+	# reports not-ready and keeps serving for a drain period, so Caddy moves traffic away
+	# before it stops. lb_try_duration retries failed dials on the other instance.
 	# WebSocket upgrades are proxied automatically.
 	@backend path /api/* /ws
 	handle @backend {
@@ -13,7 +15,7 @@
 			lb_policy round_robin
 			lb_try_duration 5s
 			lb_try_interval 250ms
-			health_uri /api/health
+			health_uri /actuator/health/readiness
 			health_interval 2s
 			health_timeout 2s
 			fail_duration 10s
@@ -24,7 +26,8 @@
 
 	# Single-page app: real files first, otherwise index.html.
 	handle {
-		root * /srv
+		# In production /srv/current is a symlink to the active release, swapped atomically.
+		root * /srv/current
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
 		@html path / /index.html

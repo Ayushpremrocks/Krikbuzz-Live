@@ -1,0 +1,15 @@
+# Production override:  docker compose -f docker-compose.yml -f docker-compose.prod.yml ...
+#
+# Caddy runs the fixed official image and never restarts for an app deploy, so every
+# fan's WebSocket survives a release. It reads its config from ./caddy (reloaded
+# gracefully with `caddy reload`) and the web build from ./www/current, a symlink that
+# rolling_deploy.sh swaps atomically to a new release directory.
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    build: !reset null
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      - ./caddy:/etc/caddy:ro
+      - ./www:/srv:ro
