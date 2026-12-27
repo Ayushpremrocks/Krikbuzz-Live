@@ -1,9 +1,11 @@
 package com.krikbuzz.realtime;
 
 import java.time.Clock;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -45,6 +47,7 @@ public class MatchHub implements SmartLifecycle {
 	static final CloseStatus RESTARTING = new CloseStatus(1012, "server restarting; reconnect with since");
 	private static final int QUEUE_CAPACITY = 256;
 	private static final int MAX_BUFFER = 2000;
+	private static final int COMMENTARY_MEMORY = 512;
 	private static final long REPLAY_STALL_MS = 5000;
 
 	private static final Logger log = LoggerFactory.getLogger(MatchHub.class);
@@ -63,6 +66,16 @@ public class MatchHub implements SmartLifecycle {
 	private long lastSeq;
 	private int edition;
 	private final Map<String, ClientConnection> connections = new LinkedHashMap<>();
+	/**
+	 * Balls whose commentary was already dispatched. A gap fill sends a ball's stored line, and the
+	 * same line can then arrive from Redis; every ball gets exactly one. Bounded: oldest evicted.
+	 */
+	private final Set<Long> commentated = Collections.newSetFromMap(new LinkedHashMap<>(256, 0.75f, false) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<Long, Boolean> eldest) {
+			return size() > COMMENTARY_MEMORY;
+		}
+	});
 
 	public MatchHub(MatchRepository repo, JsonMapper json, Clock clock, KrikbuzzProperties props) {
 		this.repo = repo;
@@ -129,6 +142,10 @@ public class MatchHub implements SmartLifecycle {
 	// ---- dispatcher-thread logic ----
 
 	private void handle(Envelope env) {
+		if ("commentary".equals(env.type())) {
+			deliverCommentary(env);
+			return;
+		}
 		if (!env.isBall()) {
 			deliver(env);
 			return;
@@ -151,8 +168,14 @@ public class MatchHub implements SmartLifecycle {
 		for (MatchRepository.StoredBall b : missing) {
 			deliverBall(Envelope.parse(json, b.payload()));
 			if (b.commentary() != null) {
-				deliver(Envelope.parse(json, commentaryJson(b)));
+				deliverCommentary(Envelope.parse(json, commentaryJson(b)));
 			}
+		}
+	}
+
+	private void deliverCommentary(Envelope env) {
+		if (commentated.add(env.ballSeq())) {
+			deliver(env);
 		}
 	}
 
