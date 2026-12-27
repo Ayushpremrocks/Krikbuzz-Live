@@ -21,6 +21,7 @@ Commands are added as each phase lands. Keep this list current.
 | Web typecheck | `npm --prefix web run typecheck` |
 | Web tests | `npm --prefix web test` |
 | Web build | `npm --prefix web run build` |
+| Browser journey at 360 px (Playwright, signs up a fan: local stack only) | `npm --prefix web run e2e` (once: `npx --prefix web playwright install chromium`) |
 | Full stack locally (Caddy, app1, app2, Redis, Postgres) | `SITE_ADDRESS=:80 docker compose -f deploy/docker-compose.yml --profile localdb up -d --build` |
 | WebSocket smoke test (both instances, close codes) | `node scripts/ws_smoke.mjs http://localhost` |
 | Crash-failover proof (local stack): follow the feed, hard-kill the lease holder | `node scripts/failover_proof.mjs http://localhost 110` and, meanwhile, `scripts/kill_holder.sh` |
