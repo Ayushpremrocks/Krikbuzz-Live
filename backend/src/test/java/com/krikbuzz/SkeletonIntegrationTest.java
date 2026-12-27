@@ -60,7 +60,7 @@ class SkeletonIntegrationTest {
 	void readinessIsUpOnlyWithDatabaseAndRedisConnected() throws Exception {
 		HttpResponse<String> res = get("/actuator/health/readiness");
 
-		assertThat(res.statusCode()).isEqualTo(200);
+		assertThat(res.statusCode()).as(res.body()).isEqualTo(200);
 		assertThat(JSON.readTree(res.body()).path("status").asString()).isEqualTo("UP");
 	}
 

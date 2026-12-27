@@ -29,20 +29,30 @@ public class ShutdownDrain implements SmartLifecycle {
 	private final ApplicationEventPublisher events;
 	private final Duration drain;
 	private volatile boolean running;
+	private volatile boolean stoppedBefore;
 
 	public ShutdownDrain(ApplicationEventPublisher events, @Value("${krikbuzz.shutdown-drain:6s}") Duration drain) {
 		this.events = events;
 		this.drain = drain;
 	}
 
+	/**
+	 * On a restart after {@link #stop()} (the context's lifecycle was stopped and started again,
+	 * which Spring's test context cache does when it pauses an idle context), traffic is welcome
+	 * again. The first start leaves readiness to Spring Boot, which accepts once the app is ready.
+	 */
 	@Override
 	public void start() {
 		running = true;
+		if (stoppedBefore) {
+			AvailabilityChangeEvent.publish(events, this, ReadinessState.ACCEPTING_TRAFFIC);
+		}
 	}
 
 	@Override
 	public void stop() {
 		running = false;
+		stoppedBefore = true;
 		AvailabilityChangeEvent.publish(events, this, ReadinessState.REFUSING_TRAFFIC);
 		if (drain.isZero() || drain.isNegative()) {
 			return;

@@ -43,6 +43,20 @@ class ShutdownDrainTest {
 	}
 
 	@Test
+	void theFirstStartLeavesReadinessToSpringBootButARestartAcceptsTrafficAgain() {
+		ShutdownDrain drain = new ShutdownDrain(events, Duration.ZERO);
+		drain.start();
+		assertThat(published).isEmpty();
+		drain.stop();
+		drain.start();
+
+		assertThat(published).hasSize(2);
+		assertThat(published.get(1)).isInstanceOfSatisfying(AvailabilityChangeEvent.class,
+				e -> assertThat(e.getState()).isEqualTo(ReadinessState.ACCEPTING_TRAFFIC));
+		assertThat(drain.isRunning()).isTrue();
+	}
+
+	@Test
 	void stopsBeforeTheWebServerGracefulShutdown() {
 		// Spring Boot's web server graceful-shutdown lifecycle uses a phase below
 		// SmartLifecycle.DEFAULT_PHASE; higher phases stop first.
