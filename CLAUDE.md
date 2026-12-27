@@ -25,11 +25,15 @@ Commands are added as each phase lands. Keep this list current.
 | WebSocket smoke test (both instances, close codes) | `node scripts/ws_smoke.mjs http://localhost` |
 | Contract test | `BASE_URL=https://<host> scripts/contract_test.sh` |
 | Rolling deploy (on the server, in `~/krikbuzz`) | `API_IMAGE=... WEB_IMAGE=... ./rolling_deploy.sh` (CI runs this on every push to `main` once `DEPLOY_ENABLED=true`) |
+| Render image (free single-service deploy) | `docker build -f deploy/render/Dockerfile -t krikbuzz-render .` (Render builds it from `render.yaml` after CI passes) |
 | Lint the CI workflow | `MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -w "$PWD"):/repo" -w /repo rhysd/actionlint:latest` |
 
 ## Deployment notes
 - Production Caddy runs the official image with `deploy/caddy` and `deploy/www` mounted (`docker-compose.prod.yml`). It is **never restarted** by a deploy: web releases swap the `www/current` symlink, and config changes use `caddy reload`.
 - Apps drain before stopping: they report not-ready, then keep serving for `SHUTDOWN_DRAIN` (6s). Caddy health-checks `/actuator/health/readiness`, which is reached on the internal network only. Measured: 0 failed out of 633 requests during a full rollout.
+
+- **Current live host: Render free plan** (`render.yaml`). One web service serves the React build (packaged into the jar, see `SpaWebConfig`), `/api` and `/ws`; free Postgres (expires 30 days after creation) and free Key Value. It runs **one instance**, so G1 (two instances) is proven by the local Compose stack, not the live link. `KeepAlive` pings the public URL every 5 min so the free service never spins down. Measured at 512 MB / 0.1 CPU: ready in ~60s, 161 MB used.
+- The EC2 Compose + Caddy path stays ready for when a VM is available.
 
 ## How we work
 1. Work one phase at a time. A phase is done only when its tests pass, the app runs, there is proof (command output) and the work is committed.

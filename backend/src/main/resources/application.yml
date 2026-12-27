@@ -45,3 +45,7 @@ krikbuzz:
   # On SIGTERM: report not-ready, keep serving this long so Caddy moves traffic away,
   # then shut down gracefully. Must exceed Caddy's health_interval (2s).
   shutdown-drain: ${SHUTDOWN_DRAIN:6s}
+  # Free hosts sleep after idle time; ping our own public URL to stay up. Blank = off.
+  # Render sets RENDER_EXTERNAL_URL automatically.
+  keepalive-url: ${KEEPALIVE_URL:${RENDER_EXTERNAL_URL:}}
+  keepalive-interval: ${KEEPALIVE_INTERVAL:5m}
