@@ -15,7 +15,7 @@ Commands are added as each phase lands. Keep this list current.
 
 | Task | Command |
 |---|---|
-| Backend tests (unit + Testcontainers; needs Docker) | `mvn -f backend verify` |
+| Backend tests (unit + Testcontainers; needs Docker) | `mvn -f backend verify` (includes the two-instance replay and failover tests in `RealtimeIntegrationTest`, ~70 s) |
 | Run backend locally | `mvn -f backend spring-boot:run` (env from `.env`) |
 | Web dev server | `npm --prefix web run dev` |
 | Web typecheck | `npm --prefix web run typecheck` |

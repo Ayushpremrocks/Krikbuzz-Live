@@ -10,8 +10,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.krikbuzz.common.ApiException;
 
 /**
- * Admin-only simulator control (SecurityConfig enforces 401/403 before this runs).
- * Phase 2 returns the idle state; Phase 3 wires it to the simulator lease and editions.
+ * Admin-only simulator control (SecurityConfig enforces 401/403 before this runs). Works on
+ * any instance: state comes from the database and Redis, and a restart is a Redis flag the
+ * lease holder picks up on its next tick.
  */
 @RestController
 public class SimulateController {
@@ -24,16 +25,32 @@ public class SimulateController {
 	public record SimulateResponse(String status, int edition, long lastSeq, String leaseHolder) {
 	}
 
+	private final MatchRepository repo;
+	private final SimulatorLease lease;
+	private final Simulator simulator;
+
+	public SimulateController(MatchRepository repo, SimulatorLease lease, Simulator simulator) {
+		this.repo = repo;
+		this.lease = lease;
+		this.simulator = simulator;
+	}
+
 	@PostMapping("/api/matches/{id}/simulate")
 	SimulateResponse simulate(@PathVariable String id, @RequestBody(required = false) SimulateRequest req) {
-		if (!"demo".equals(id)) {
+		if (!Simulator.MATCH.equals(id)) {
 			throw ApiException.notFound("Unknown match.");
 		}
 		String action = req == null || req.action() == null ? "status" : req.action();
 		if (!ACTIONS.contains(action)) {
 			throw ApiException.badRequest("action: must be status or restart");
 		}
-		return new SimulateResponse("not_started", 0, 0, null);
+		if ("restart".equals(action)) {
+			simulator.requestRestart();
+		}
+		MatchRepository.MatchRow row = repo.match(id).orElseThrow();
+		String holder = lease.holder(id);
+		String status = holder == null ? "stopped" : "restart".equals(action) ? "restarting" : "running";
+		return new SimulateResponse(status, row.currentEdition(), row.lastSeq(), holder);
 	}
 
 }

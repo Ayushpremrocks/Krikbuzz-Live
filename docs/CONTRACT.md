@@ -115,7 +115,8 @@ Public, IP rate limited to 10 per minute (429). Body: `{question}`, 1–300 char
 ### `POST /api/matches/:id/simulate`
 Admin only: 401 without a token, **403** for a fan. Optional body `{"action":"status"|"restart"}`. The default is `status`.
 - `restart` ends the current edition now (result `abandoned`) and starts a new edition on the next tick. `seq` keeps increasing.
-- Returns **200** `{"status":"running","edition":..,"lastSeq":..,"leaseHolder":"app1"}`.
+- Returns **200** `{"status":"running","edition":..,"lastSeq":..,"leaseHolder":"app1"}`. `status` is `running` (a lease holder exists), `restarting` (right after a restart request) or `stopped` (no holder).
+- Any instance can answer: a restart is a Redis flag that the lease holder acts on at its next tick. The abandoned edition ends with a `match_event` of kind `result` and result `"Match abandoned"`.
 
 ## WebSocket: `/ws?matchId=<id>&since=<seq>`
 
@@ -181,6 +182,7 @@ When the server rejects a connection (4400 or 4404), it first sends `{"type":"er
 - A ball is bowled every 2.5 s, and the gap is never more than 3 s, including between overs, innings and editions.
 - `demo` loops forever. Each loop is a new `edition`, with fresh random squads and outcomes.
 - `seq` never resets across editions or restarts.
+- Only one simulator bowls: it holds a Redis lease (`SET NX PX 2000`, renewed every 500 ms; standbys retry every 250 ms). If the holder crashes, a standby takes over within about 2.25 s and resumes from the database, so the gap stays under 3 s. Each ball's transaction is fenced by `UPDATE matches SET last_seq = last_seq + 1 WHERE last_seq = ?`, and `PRIMARY KEY (match_id, seq)` is the final guard.
 - T20 rules: 20 overs, 10 wickets, at most 4 overs per bowler, no bowler bowls two overs in a row.
   - Wides and no-balls are not legal balls. A no-ball gives a free hit.
   - The chase ends as soon as the target is reached.
