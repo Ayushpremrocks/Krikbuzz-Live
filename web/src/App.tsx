@@ -8,6 +8,7 @@ import { LiveFeed } from './features/match/LiveFeed'
 import { MomentBanner } from './features/match/MomentBanner'
 import { ScorecardPanel } from './features/match/ScorecardPanel'
 import { ScoreStrip, useOnScreen } from './features/match/ScoreStrip'
+import { addSummary, summaryKey } from './features/match/summaries'
 import { Scorebug } from './features/match/Scorebug'
 import { matchKey, useMatch } from './features/match/useMatch'
 import { useMatchFeed, type MatchFeed } from './features/match/useMatchFeed'
@@ -72,9 +73,11 @@ export default function App() {
       refresh()
       refreshPredictions()
       void queryClient.invalidateQueries({ queryKey: chatKey(MATCH_ID) })
+      void queryClient.invalidateQueries({ queryKey: summaryKey(MATCH_ID) })
       void queryClient.invalidateQueries({ queryKey: predictKeys.leaderboard(MATCH_ID) })
     },
     onChat: (m) => addChatMessage(queryClient, MATCH_ID, m),
+    onSummary: (s) => addSummary(queryClient, MATCH_ID, s),
     onPrediction: (m) => {
       if (m.type === 'leaderboard') queryClient.setQueryData(predictKeys.leaderboard(MATCH_ID), { leaderboard: m.top })
       else refreshPredictions()
@@ -85,7 +88,7 @@ export default function App() {
     {
       id: 'live',
       label: 'Live',
-      panel: <LiveFeed feed={live.feed} status={live.status} failure={live.failure} />,
+      panel: <LiveFeed feed={live.feed} status={live.status} failure={live.failure} matchId={MATCH_ID} />,
     },
     {
       id: 'card',

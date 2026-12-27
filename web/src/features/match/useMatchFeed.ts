@@ -55,6 +55,17 @@ type Handlers = {
   /** prediction_window, prediction_scored and leaderboard messages. */
   onPrediction?: (m: PredictionMsg) => void
   onChat?: (m: ChatMsg) => void
+  /** G2: an innings ended and its summary was written. */
+  onSummary?: (m: InningsSummary) => void
+}
+
+export interface InningsSummary {
+  edition: number
+  innings: number
+  ballSeq: number
+  summary: string
+  highlights: string[]
+  source: string
 }
 
 export interface ChatMsg {
@@ -165,6 +176,9 @@ export function useMatchFeed(matchId = 'demo', handlers: Handlers = {}, Socket: 
             break
           case 'chat':
             handlersRef.current.onChat?.(msg as unknown as ChatMsg)
+            break
+          case 'innings_summary':
+            handlersRef.current.onSummary?.(msg as unknown as InningsSummary)
             break
           case 'prediction_window':
           case 'prediction_scored':

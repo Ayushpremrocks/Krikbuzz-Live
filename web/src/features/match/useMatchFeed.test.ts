@@ -117,6 +117,14 @@ describe('useMatchFeed', () => {
     expect(result.current.moment).toEqual({ kind: 'wicket', seq: 4 })
   })
 
+  it('hands innings summaries to the summary handler', () => {
+    const onSummary = vi.fn()
+    renderHook(() => useMatchFeed('demo', { onSummary }, asWebSocket))
+    const msg = { type: 'innings_summary', edition: 2, innings: 1, ballSeq: 120, summary: 'S', highlights: ['a', 'b', 'c'], source: 'template', ts: 1 }
+    act(() => socket(0).serverSends(msg))
+    expect(onSummary).toHaveBeenCalledWith(msg)
+  })
+
   it('keeps who wrote each commentary line', () => {
     const { result } = renderHook(() => useMatchFeed('demo', {}, asWebSocket))
     act(() => {

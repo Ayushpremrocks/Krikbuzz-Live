@@ -1,4 +1,5 @@
 import { EmptyState } from '../../components/EmptyState'
+import { InningsSummaryCard } from './InningsSummaryCard'
 import { chipText, currentOver, deliveryLabel, isModelLine, WICKET_WORDS, type FeedState } from './feed'
 import type { BallMsg } from './types'
 import type { FeedStatus } from './useMatchFeed'
@@ -48,13 +49,25 @@ export function FeedBanner({ status, failure }: { status: FeedStatus; failure: s
   )
 }
 
-export function LiveFeed({ feed, status, failure }: { feed: FeedState; status: FeedStatus; failure: string | null }) {
+export function LiveFeed({
+  feed,
+  status,
+  failure,
+  matchId,
+}: {
+  feed: FeedState
+  status: FeedStatus
+  failure: string | null
+  /** Shows the latest innings summary when given. */
+  matchId?: string
+}) {
   const over = currentOver(feed)
   const recent = feed.balls.slice(-60).reverse()
 
   return (
     <section className="space-y-4" aria-label="Ball by ball">
       <FeedBanner status={status} failure={failure} />
+      {matchId ? <InningsSummaryCard matchId={matchId} edition={feed.edition} /> : null}
       {recent.length === 0 ? (
         status === 'connecting' || status === 'replaying' ? (
           <div className="space-y-2" aria-busy="true">
