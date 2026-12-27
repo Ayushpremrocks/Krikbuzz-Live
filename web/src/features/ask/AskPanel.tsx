@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { EmptyState } from '../../components/EmptyState'
 import { ApiError } from '../../lib/api'
 import { MAX_QUESTION, questionLength, useAsk, type AskAnswer } from './api'
+import { useSpeech } from './useSpeech'
 
 export const SUGGESTIONS = [
   "What's the score?",
@@ -67,6 +68,12 @@ export function AskPanel({ matchId, offline }: { matchId: string; offline: boole
     })
   }
 
+  // Voice: the final transcript is asked straight away; typing always works too.
+  const voice = useSpeech((text) => {
+    setQuestion(text)
+    send(text)
+  })
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     send(question)
@@ -127,14 +134,21 @@ export function AskPanel({ matchId, offline }: { matchId: string; offline: boole
       </div>
 
       <form onSubmit={submit} className="space-y-1.5">
+        {voice.listening ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-saffron-300">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-wicket-500 motion-reduce:animate-none" aria-hidden="true" />
+            Listening… ask your question, then pause.
+          </p>
+        ) : null}
         <div className="flex gap-2">
           <label htmlFor={`${ids}-q`} className="sr-only">
             Question
           </label>
           <input
             id={`${ids}-q`}
-            value={question}
+            value={voice.listening && voice.interim ? voice.interim : question}
             onChange={(e) => setQuestion(e.target.value)}
+            readOnly={voice.listening}
             placeholder={offline ? 'Offline: Ask works again when you reconnect' : 'Ask about the score, players, overs…'}
             aria-describedby={`${ids}-count ${ids}-err`}
             aria-invalid={tooLong || undefined}
@@ -143,13 +157,29 @@ export function AskPanel({ matchId, offline }: { matchId: string; offline: boole
             enterKeyHint="send"
             className="min-w-0 flex-1 rounded-xl bg-night-950/60 px-3 py-2.5 text-sm ring-1 ring-night-700 placeholder:text-mist/70 disabled:opacity-60"
           />
+          {voice.supported ? (
+            <button
+              type="button"
+              aria-pressed={voice.listening}
+              aria-label="Ask by voice"
+              title="Ask by voice (your browser's speech service turns it into text)"
+              disabled={blocked && !voice.listening}
+              onClick={() => (voice.listening ? voice.stop() : voice.start())}
+              className={`grid w-11 shrink-0 place-items-center rounded-xl ring-1 disabled:opacity-50 ${voice.listening ? 'bg-wicket-500 text-chalk ring-wicket-500' : 'bg-night-950/60 text-chalk ring-night-700 hover:ring-saffron-400'}`}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            </button>
+          ) : null}
           <button type="submit" disabled={blocked || length === 0 || tooLong} className="rounded-xl bg-saffron-400 px-4 font-semibold text-night-950 disabled:opacity-50">
             Ask
           </button>
         </div>
         <div className="flex justify-between gap-2 text-xs">
-          <p id={`${ids}-err`} role={ask.isError ? 'alert' : undefined} className="text-red-300">
-            {ask.isError ? errorText(ask.error, wait) : ''}
+          <p id={`${ids}-err`} role={ask.isError || voice.error ? 'alert' : undefined} className="text-red-300">
+            {ask.isError ? errorText(ask.error, wait) : (voice.error ?? '')}
           </p>
           <p id={`${ids}-count`} className={tooLong ? 'text-red-300' : 'text-mist'}>
             {length}/{MAX_QUESTION}
