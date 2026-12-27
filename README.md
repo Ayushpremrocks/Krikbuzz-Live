@@ -18,10 +18,10 @@ A realtime cricket match centre with AI. Every ball reaches every fan in well un
 
 ## How it works
 
-`PROBLEM.md` is the brief. [docs/CONTRACT.md](docs/CONTRACT.md) is every endpoint and message, exactly. [docs/DESIGN.md](docs/DESIGN.md) is the architecture and the three walkthrough answers:
-- [How a reconnecting fan gets missed balls](docs/DESIGN.md#1-how-a-reconnecting-fan-gets-every-missed-ball)
-- [How the AI is stopped from inventing stats](docs/DESIGN.md#2-how-the-ai-is-stopped-from-inventing-stats)
-- [What breaks first at 100,000 fans](docs/DESIGN.md#3-what-breaks-first-at-100000-fans)
+`PROBLEM.md` is the brief. [docs/CONTRACT.md](docs/CONTRACT.md) is every endpoint and message, exactly. [ARCHITECTURE.md](ARCHITECTURE.md) is the architecture and the three walkthrough answers:
+- [How a reconnecting fan gets missed balls](ARCHITECTURE.md#1-how-a-reconnecting-fan-gets-every-missed-ball)
+- [How the AI is stopped from inventing stats](ARCHITECTURE.md#2-how-the-ai-is-stopped-from-inventing-stats)
+- [What breaks first at 100,000 fans](ARCHITECTURE.md#3-what-breaks-first-at-100000-fans)
 
 ```
 React PWA ──HTTPS/WSS──▶ Caddy ──▶ app1, app2 (Spring Boot 4.2, Java 25) ──▶ PostgreSQL

@@ -1,6 +1,6 @@
-# Krikbuzz Live: design
+# Krikbuzz Live: architecture
 
-This document explains how the system works and why. The exact API and message shapes live in [CONTRACT.md](CONTRACT.md). It answers the three walkthrough questions directly:
+This document explains how the system works and why. The exact API and message shapes live in [CONTRACT.md](docs/CONTRACT.md). It answers the three walkthrough questions directly:
 - [How a reconnecting fan gets missed balls](#1-how-a-reconnecting-fan-gets-every-missed-ball)
 - [How the AI is stopped from inventing stats](#2-how-the-ai-is-stopped-from-inventing-stats)
 - [What breaks first at 100,000 fans](#3-what-breaks-first-at-100000-fans)

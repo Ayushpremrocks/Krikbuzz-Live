@@ -178,7 +178,7 @@ Admin only: 401 without a token, **403** for a fan. Optional body `{"action":"st
 3. The server sends `{"type":"caught_up","lastSeq":10345,"ts":...}`. This also happens when there was nothing to replay or `since` was omitted.
 4. Live messages follow.
 
-There are no gaps, duplicates or reordering between replay and live (see `docs/DESIGN.md`).
+There are no gaps, duplicates or reordering between replay and live (see `ARCHITECTURE.md`).
 
 If `since` is ahead of the server (`since > latestSeq`), the connection simply goes live. `latestSeq` in `hello` lets the client notice.
 
