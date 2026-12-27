@@ -104,6 +104,10 @@ class RealtimeIntegrationTest {
 					assertThat(firstRest.path(field)).as(field).isEqualTo(firstWs.path(field));
 				}
 				assertThat(firstRest.has("commentary")).isTrue();
+				assertThat(firstRest.has("commentarySource")).isTrue();
+				if (!firstRest.path("commentary").isNull()) {
+					assertThat(firstRest.path("commentarySource").asString()).isIn("template", "gemini", "groq");
+				}
 			}
 
 			JsonNode list = getJson(app.http("/api/matches"));

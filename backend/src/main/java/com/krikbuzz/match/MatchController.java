@@ -45,7 +45,7 @@ public class MatchController {
 
 	/**
 	 * Every retained ball after {@code since}, each exactly the WebSocket ball message plus
-	 * {@code commentary}. The stored payloads are spliced as raw JSON, not re-serialised.
+	 * {@code commentary} and {@code commentarySource} ({@code gemini}, {@code groq}, {@code template} or null). The stored payloads are spliced as raw JSON, not re-serialised.
 	 */
 	@GetMapping(value = "/api/matches/{id}/balls", produces = MediaType.APPLICATION_JSON_VALUE)
 	ResponseEntity<String> balls(@PathVariable String id, @RequestParam(required = false) String since) {
@@ -70,6 +70,8 @@ public class MatchController {
 			out.append(payload, 0, payload.lastIndexOf('}'))
 				.append(",\"commentary\":")
 				.append(json.writeValueAsString(b.commentary()))
+				.append(",\"commentarySource\":")
+				.append(json.writeValueAsString(b.commentarySource()))
 				.append('}');
 		}
 		return ResponseEntity.ok(out.append("]}").toString());
