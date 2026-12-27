@@ -23,6 +23,7 @@ Commands are added as each phase lands. Keep this list current.
 | Web build | `npm --prefix web run build` |
 | Full stack locally (Caddy, app1, app2, Redis, Postgres) | `SITE_ADDRESS=:80 docker compose -f deploy/docker-compose.yml --profile localdb up -d --build` |
 | WebSocket smoke test (both instances, close codes) | `node scripts/ws_smoke.mjs http://localhost` |
+| Crash-failover proof (local stack): follow the feed, hard-kill the lease holder | `node scripts/failover_proof.mjs http://localhost 110` and, meanwhile, `scripts/kill_holder.sh` |
 | Contract test | `BASE_URL=https://<host> scripts/contract_test.sh` |
 | Rolling deploy (on the server, in `~/krikbuzz`) | `API_IMAGE=... WEB_IMAGE=... ./rolling_deploy.sh` (CI runs this on every push to `main` once `DEPLOY_ENABLED=true`) |
 | Render image (free single-service deploy) | `docker build -t krikbuzz-render .` (Render builds it from `render.yaml` after CI passes) |
@@ -55,7 +56,7 @@ Commands are added as each phase lands. Keep this list current.
 - `seq` is one increasing integer per match and **never resets**.
 - `demo` loops forever, and each loop is a new `edition`. All server-side state is keyed by edition.
 - Only one simulator runs at a time:
-  - It holds a Redis lease with renewal.
+  - It holds a Redis lease that expires at *next ball due + grace* (150 ms), extended as each ball is bowled, so a crashed holder is replaced within one ball (measured worst gap 2.83 s).
   - Each ball tx fences with `UPDATE matches SET last_seq=last_seq+1 WHERE last_seq=?`.
   - `PK(match_id, seq)` is the final guard.
   - On restart, the simulator resumes from the DB.
