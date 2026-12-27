@@ -8,7 +8,7 @@ This is a realtime cricket match centre with AI, built for a hackathon. **`PROBL
 - `deploy/`: Docker Compose (Caddy, app1, app2, Redis), Caddyfile, deploy scripts.
 - `loadtest/`: k6 scripts.
 - `scripts/`: the contract test and other helpers.
-- `docs/`: `CONTRACT.md`, `DESIGN.md`.
+- `docs/`: `CONTRACT.md`, screenshots. `ARCHITECTURE.md` at the root.
 
 ## Commands
 Commands are added as each phase lands. Keep this list current.
