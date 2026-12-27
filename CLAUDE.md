@@ -25,6 +25,7 @@ Commands are added as each phase lands. Keep this list current.
 | WebSocket smoke test (both instances, close codes) | `node scripts/ws_smoke.mjs http://localhost` |
 | Crash-failover proof (local stack): follow the feed, hard-kill the lease holder | `node scripts/failover_proof.mjs http://localhost 110` and, meanwhile, `scripts/kill_holder.sh` |
 | Prediction end-to-end check (creates 4 fan accounts: local or staging only) | `node scripts/predictions_smoke.mjs http://localhost` |
+| Chat end-to-end check (creates 2 fan accounts: local or staging only) | `node scripts/chat_smoke.mjs http://localhost` |
 | Contract test | `BASE_URL=https://<host> scripts/contract_test.sh` |
 | Rolling deploy (on the server, in `~/krikbuzz`) | `API_IMAGE=... WEB_IMAGE=... ./rolling_deploy.sh` (CI runs this on every push to `main` once `DEPLOY_ENABLED=true`) |
 | Render image (free single-service deploy) | `docker build -t krikbuzz-render .` (Render builds it from `render.yaml` after CI passes) |
