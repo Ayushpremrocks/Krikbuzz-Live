@@ -124,9 +124,19 @@ Public. Returns `{"messages":[...]}` for the current edition and earlier retaine
 
 ### `POST /api/matches/:id/ask`
 Public, IP rate limited to 10 per minute (429). Body: `{question}`, 1–300 characters, otherwise 400.
-- Returns **200** `{"answer":"..."}`.
-- Answers come only from stored data for the current edition.
-- If the data cannot answer the question, the response is still 200 and the `answer` says clearly that the match data cannot answer it.
+- Checks, in order: unknown match 404, question 1–300 code points after trimming (else 400), then 10 per minute per client IP (429 with `Retry-After`). The IP is the first `X-Forwarded-For` hop the proxy passes on.
+- Returns **200** `{"answer":"...","tool":"top_scorer","source":"gemini"}`. `answer` is the contract field; `tool` and `source` (`gemini`, `groq` or `keywords`) are additions that show how it was answered.
+- **How an answer is made:**
+  1. The model (Gemini, else Groq) sees only the question, wrapped as `<question>…</question>` and declared untrusted, and must call exactly one typed tool. It never sees match data and never writes the answer.
+  2. The server validates the tool and its arguments strictly (`innings` 1–2, `over` 1–20, `player` a string of at most 60 characters). Any unknown tool, wrong type or missing argument discards the call.
+  3. With no model, or a discarded call, the keyword router picks the tool (English and Hinglish).
+  4. The server runs the tool over the current edition's balls with the same pure reducer as the scorecard and writes the answer from a fixed template. There is no model-written SQL, text or arithmetic.
+- Tools: `score`, `run_rate`, `required_rate`, `target`, `top_scorer`, `top_wicket_taker`, `batter_figures(player)`, `bowler_figures(player)`, `last_over`, `over_summary(over)`, `fall_of_wickets`, `extras`, `partnership`, `boundaries`, `current_batters`, `current_bowler`, `result` (most take an optional `innings`), and `cannot_answer(reason)`.
+- Player names are matched to this edition's squads by surname, forgiving one typo (two for long names). An unknown name gets "I couldn't find a player called …".
+- Unanswerable questions (predictions, opinions, other matches, real players, anything off topic, prompt injection) still return 200, with a clear refusal that lists what can be asked.
+
+### (+) `GET /api/ai/status`
+Public. `{"providers":[{name,model,configured,breaker,usedToday,dailyCap,ok,failed}],"fallback":"template"}`. It never includes keys.
 
 ### `POST /api/matches/:id/simulate`
 Admin only: 401 without a token, **403** for a fan. Optional body `{"action":"status"|"restart"}`. The default is `status`.
@@ -183,7 +193,7 @@ When the server rejects a connection (4400 or 4404), it first sends `{"type":"er
 ### Other message types
 | type | Fields |
 |---|---|
-| `commentary` | `ballSeq, text, source` (`llm`\|`template`) |
+| `commentary` | `ballSeq, text, source` (`gemini`\|`groq`\|`template`) |
 | `chat` | `id, user{id,name}, text, createdAt` |
 | `prediction_window` | `edition, innings, over, status` (`open`\|`locked`), `ballSeq`. `locked` comes with an over's first delivery; `open` names the next over to predict, sent then and when an innings or edition ends. |
 | `prediction_scored` | `edition, innings, over, runs, bucket, ballSeq`. Sent for every over when it ends, whether or not anyone predicted it; `bucket` is the bucket the over's runs fell in. |
@@ -224,6 +234,8 @@ When the server rejects a connection (4400 or 4404), it first sends `{"type":"er
 
 ## Data retention
 
+- **Commentary:** every ball gets exactly one line, written after the ball is published, so it never delays a ball. While any fan is connected to any instance, highlight balls (wickets, boundaries, extras, free hits, an over's last ball; `COMMENTARY_LLM_BALLS=all` for every ball) ask the model first, with a 2 s timeout. The model sees only that delivery's facts. Its line is rejected, and the template used instead, if it names a player or team not in the ball, uses a number other than the ball's runs, claims a wicket or boundary that did not happen, or is not one plain line of at most 140 characters.
+- **LLM budget:** each provider has a shared per-minute and per-day quota in Redis. Ask and moderation may use all of it; commentary only the unreserved 60%. Three failures in a row open a provider's circuit breaker for 30 s.
 - Balls (with their commentary) and chat are kept for the **latest 3 editions**. Older editions are pruned when a new edition starts.
 - Users and predictions are kept, because the leaderboard needs them.
 

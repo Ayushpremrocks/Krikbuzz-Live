@@ -232,7 +232,7 @@ class ChatIntegrationTest {
 				return this;
 			}
 		};
-		ChatRateLimiter limiter = new ChatRateLimiter(redis, clock);
+		ChatRateLimiter limiter = new ChatRateLimiter(new com.krikbuzz.common.SlidingWindowLimiter(redis, clock));
 		long user = 900_000 + (long) (Math.random() * 1000);
 		for (int i = 0; i < 5; i++) {
 			assertThat(limiter.tryAcquire("demo", user)).isZero();

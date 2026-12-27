@@ -12,7 +12,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class MatchQueryService {
 
-	public record Snapshot(MatchRepository.MatchRow match, MatchState state) {
+	/** {@code balls} are the current edition's deliveries in seq order (empty before the first). */
+	public record Snapshot(MatchRepository.MatchRow match, MatchState state, List<Ball> balls) {
 
 		public boolean hasEdition() {
 			return state != null;
@@ -42,14 +43,16 @@ public class MatchQueryService {
 			return Optional.of(current);
 		}
 		MatchState state = null;
+		List<Ball> balls = List.of();
 		if (row.currentEdition() > 0) {
 			EditionSetup setup = repo.edition(matchId, row.currentEdition()).orElseThrow();
-			state = MatchState.of(setup, repo.editionBalls(matchId, row.currentEdition()));
+			balls = List.copyOf(repo.editionBalls(matchId, row.currentEdition()));
+			state = MatchState.of(setup, balls);
 			if (!state.isComplete() && repo.editionResult(matchId, row.currentEdition()).isPresent()) {
 				state.abandon();
 			}
 		}
-		Snapshot fresh = new Snapshot(row, state);
+		Snapshot fresh = new Snapshot(row, state, balls);
 		cached = fresh;
 		return Optional.of(fresh);
 	}
