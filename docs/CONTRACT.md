@@ -135,6 +135,12 @@ Public, IP rate limited to 10 per minute (429). Body: `{question}`, 1–300 char
 - Player names are matched to this edition's squads by surname, forgiving one typo (two for long names). An unknown name gets "I couldn't find a player called …".
 - Unanswerable questions (predictions, opinions, other matches, real players, anything off topic, prompt injection) still return 200, with a clear refusal that lists what can be asked.
 
+### (+) `GET /api/matches/:id/summaries`
+Public. G2 innings summaries, newest first: the current edition's, then the previous edition's (the chase summary is otherwise gone one ball after the result). Each is `{edition, innings, ballSeq, summary, highlights[3], source, createdAt}`. Unknown match is 404.
+- Written once per innings, when it ends (`PK(match_id, edition, innings)`, insert-if-absent), off the bowling thread.
+- The **three highlights** are computed from the innings and written from templates: the top scorer, the best bowler (or the tightest spell) and the biggest over. They are never model-written.
+- The **summary** sentence may come from the model, which sees only a facts snapshot of the innings. It is rejected for the template if it uses a number not in the facts, names a player or team not in the facts, names the wrong winner, or is not short plain text.
+
 ### (+) `GET /api/ai/status`
 Public. `{"providers":[{name,model,configured,breaker,usedToday,dailyCap,ok,failed}],"fallback":"template"}`. It never includes keys.
 
@@ -199,7 +205,7 @@ When the server rejects a connection (4400 or 4404), it first sends `{"type":"er
 | `prediction_scored` | `edition, innings, over, runs, bucket, ballSeq`. Sent for every over when it ends, whether or not anyone predicted it; `bucket` is the bucket the over's runs fell in. |
 | `leaderboard` | `top[]`, with the same item shape as REST |
 | `match_event` | `kind` (`edition_start`\|`innings_end`\|`result`), details, `ballSeq` |
-| `innings_summary` | `edition, innings, summary, highlights[3]` (Phase 8) |
+| `innings_summary` | `edition, innings, ballSeq, summary, highlights[3], source` (G2, once per innings) |
 | `heartbeat` | Sent every 15 s, alongside WS ping frames |
 | `pong` | The reply to a client `{"type":"ping"}` |
 

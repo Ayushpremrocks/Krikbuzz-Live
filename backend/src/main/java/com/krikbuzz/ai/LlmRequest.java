@@ -14,7 +14,9 @@ public record LlmRequest(Purpose purpose, String system, String user, List<ToolS
 		/** Best effort, uses only the unreserved share of the quota. */
 		COMMENTARY,
 		ASK,
-		MODERATION;
+		MODERATION,
+		/** G2 innings summary: two per edition, so it may use the reserved share. */
+		SUMMARY;
 
 		public boolean priority() {
 			return this != COMMENTARY;

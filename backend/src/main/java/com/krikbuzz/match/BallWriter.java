@@ -44,7 +44,8 @@ public class BallWriter {
 	 *
 	 * @param leaderboardChanged predictions were scored, so the leaderboard should be re-sent
 	 */
-	public record Written(Ball ball, List<String> messages, boolean leaderboardChanged) {
+	/** {@code endedInnings}: the innings this ball finished (usually none; 1 or 2 at an innings end). */
+	public record Written(Ball ball, List<String> messages, boolean leaderboardChanged, List<Integer> endedInnings) {
 	}
 
 	private final MatchRepository repo;
@@ -98,6 +99,7 @@ public class BallWriter {
 				out.add(messages.predictionWindow(ball.seq(), edition, ball.innings(), ball.over(), "locked"));
 			}
 			boolean scored = false;
+			List<Integer> ended = new ArrayList<>();
 			Integer overRuns = state.innings(ball.innings()).overRuns.get(ball.over());
 			if (overRuns != null) {
 				repo.completeOver(matchId, edition, ball.innings(), ball.over(), overRuns);
@@ -111,10 +113,12 @@ public class BallWriter {
 				predictions.closeInnings(matchId, edition, 1);
 				predictions.voidPending(matchId, edition, 1, now);
 				out.add(messages.inningsEnd(ball.seq(), state, 1));
+				ended.add(1);
 			}
 			if (state.isComplete()) {
 				if (ball.innings() == 2) {
 					out.add(messages.inningsEnd(ball.seq(), state, 2));
+					ended.add(2);
 				}
 				predictions.closeInnings(matchId, edition, 2);
 				predictions.voidPending(matchId, edition, null, now);
@@ -125,7 +129,7 @@ public class BallWriter {
 				PredictionWindow next = PredictionWindow.next(edition, state);
 				out.add(messages.predictionWindow(ball.seq(), next.edition(), next.innings(), next.over(), "open"));
 			}
-			return new Written(ball, out, scored);
+			return new Written(ball, out, scored, List.copyOf(ended));
 		});
 	}
 

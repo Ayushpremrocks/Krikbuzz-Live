@@ -109,6 +109,16 @@ public class BallMessages {
 			.put("innings", innings).put("over", over).put("runs", runs).put("bucket", bucket).put("ballSeq", ballSeq));
 	}
 
+	/** G2: carries {@code ballSeq} (the innings' last ball), never {@code seq}. */
+	public String inningsSummary(long ballSeq, int edition, int innings, String summary, java.util.List<String> highlights,
+			String source) {
+		ObjectNode n = json.createObjectNode().put("type", "innings_summary").put("edition", edition)
+			.put("innings", innings).put("summary", summary).put("source", source).put("ballSeq", ballSeq);
+		var h = n.putArray("highlights");
+		highlights.forEach(h::add);
+		return json.writeValueAsString(n);
+	}
+
 	public String result(long ballSeq, MatchState state) {
 		return json.writeValueAsString(json.createObjectNode().put("type", "match_event").put("kind", "result")
 			.put("edition", state.setup().edition()).put("result", state.result()).put("ballSeq", ballSeq));

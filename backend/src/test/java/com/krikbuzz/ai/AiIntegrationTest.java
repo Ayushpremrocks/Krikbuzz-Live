@@ -50,6 +50,8 @@ class AiIntegrationTest {
 	static volatile int askStatus = 200;
 	static final List<JsonNode> askRequests = new CopyOnWriteArrayList<>();
 	static final List<JsonNode> commentaryRequests = new CopyOnWriteArrayList<>();
+	/** The stub's reply to a G2 summary request ({@code {runs}} etc. are filled from the facts). */
+	static volatile String summaryReply = "{team} posted {runs} for {wickets}, with {topRuns} from {top}.";
 
 	static final HttpServer STUB = startStub();
 
@@ -66,6 +68,13 @@ class AiIntegrationTest {
 					askRequests.add(body);
 					status = askStatus;
 					part = askPart;
+				}
+				else if (system.contains("presenter")) {
+					JsonNode f = JSON.readTree(user);
+					part = textPart(summaryReply.replace("{team}", f.path("team").asString())
+						.replace("{runs}", f.path("runs").asString()).replace("{wickets}", f.path("wickets").asString())
+						.replace("{top}", surname(f.at("/topScorer/name").asString()))
+						.replace("{topRuns}", f.at("/topScorer/runs").asString()));
 				}
 				else if (system.contains("moderate")) {
 					part = textPart(user.contains("zzbanter") ? "ABUSIVE" : "OK");
@@ -280,6 +289,63 @@ class AiIntegrationTest {
 		assertThat(blocked.status()).isEqualTo(422);
 		assertThat(blocked.body().path("error").asString()).isEqualTo("moderation_blocked");
 		assertThat(call("POST", chat, "{\"text\":\"what a catch that was\"}", ip(), token).status()).isEqualTo(201);
+	}
+
+	@Autowired
+	com.krikbuzz.summary.InningsSummaryService summaries;
+
+	static com.krikbuzz.summary.SummaryFacts facts(int edition, int innings) {
+		var s = new com.krikbuzz.match.MatchState(com.krikbuzz.match.MatchEngine.newEdition(edition, new java.util.Random(5)));
+		var rng = new java.util.Random(5);
+		int seq = 0;
+		while (!s.isComplete()) {
+			s.apply(com.krikbuzz.match.MatchEngine.next(s, rng).withSeq(++seq, 0));
+		}
+		return com.krikbuzz.summary.SummaryFacts.of(s, innings);
+	}
+
+	@Test
+	void anInningsSummaryIsWrittenOnceGroundedPublishedAndServed() throws Exception {
+		awaitFirstBall();
+		int edition = matches.snapshot("demo").orElseThrow().match().currentEdition();
+		var f = facts(edition, 1);
+		try (WsTestClient fan = WsTestClient.connect("ws://localhost:" + port + "/ws?matchId=demo")) {
+			fan.nextOfType("hello", Duration.ofSeconds(5));
+			summaries.onInningsEnd("demo", f, 4242);
+			summaries.onInningsEnd("demo", f, 4242); // a retry or second writer changes nothing
+			JsonNode msg = fan.nextOfType("innings_summary", Duration.ofSeconds(5));
+			assertThat(msg.has("seq")).isFalse();
+			assertThat(msg.path("ballSeq").asLong()).isEqualTo(4242);
+			assertThat(msg.path("source").asString()).isEqualTo("gemini");
+			assertThat(msg.path("summary").asString()).startsWith(f.team() + " posted " + f.runs() + " for " + f.wickets());
+			assertThat(msg.path("highlights")).hasSize(3);
+		}
+		Thread.sleep(300);
+		Long rows = jdbc.sql("SELECT count(*) FROM innings_summaries WHERE edition = :e AND innings = 1")
+			.param("e", edition).query(Long.class).single();
+		assertThat(rows).isEqualTo(1);
+		Res rest = call("GET", "/api/matches/demo/summaries", null, ip(), null);
+		assertThat(rest.status()).isEqualTo(200);
+		JsonNode first = rest.body().path("summaries").get(0);
+		assertThat(first.path("edition").asInt()).isEqualTo(edition);
+		assertThat(first.path("highlights").get(0).asString()).contains(f.topScorer().name());
+		assertThat(call("GET", "/api/matches/nope/summaries", null, ip(), null).status()).isEqualTo(404);
+	}
+
+	@Test
+	void aSummaryWithAnInventedNumberFallsBackToTheTemplate() throws Exception {
+		awaitFirstBall();
+		int edition = matches.snapshot("demo").orElseThrow().match().currentEdition();
+		summaryReply = "{team} smashed a record 999 today.";
+		try {
+			var f = facts(edition, 2);
+			var s = summaries.compose(f, 1L);
+			assertThat(s.source()).isEqualTo("template");
+			assertThat(s.summary()).doesNotContain("999").endsWith(f.result() + ".");
+		}
+		finally {
+			summaryReply = "{team} posted {runs} for {wickets}, with {topRuns} from {top}.";
+		}
 	}
 
 	@Test

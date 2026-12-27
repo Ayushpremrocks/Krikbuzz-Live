@@ -126,6 +126,8 @@ public class MatchRepository {
 		jdbc.sql("DELETE FROM overs WHERE match_id = :id AND edition < :keep").param("id", matchId).param("keep", keepFrom).update();
 		jdbc.sql("DELETE FROM chat_messages WHERE match_id = :id AND edition < :keep").param("id", matchId)
 			.param("keep", keepFrom).update();
+		jdbc.sql("DELETE FROM innings_summaries WHERE match_id = :id AND edition < :keep").param("id", matchId)
+			.param("keep", keepFrom).update();
 	}
 
 	public void insertBall(String matchId, Ball b, String payload) {
