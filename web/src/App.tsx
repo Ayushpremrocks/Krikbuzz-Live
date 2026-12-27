@@ -8,6 +8,8 @@ import { LiveFeed } from './features/match/LiveFeed'
 import { Scorebug } from './features/match/Scorebug'
 import { matchKey, useMatch } from './features/match/useMatch'
 import { useMatchFeed, type MatchFeed } from './features/match/useMatchFeed'
+import { addChatMessage, chatKey } from './features/chat/api'
+import { ChatPanel } from './features/chat/ChatPanel'
 import { predictKeys } from './features/predict/api'
 import { PredictPanel } from './features/predict/PredictPanel'
 import { useHealth } from './features/system/useHealth'
@@ -64,8 +66,10 @@ export default function App() {
     onCaughtUp: () => {
       refresh()
       refreshPredictions()
+      void queryClient.invalidateQueries({ queryKey: chatKey(MATCH_ID) })
       void queryClient.invalidateQueries({ queryKey: predictKeys.leaderboard(MATCH_ID) })
     },
+    onChat: (m) => addChatMessage(queryClient, MATCH_ID, m),
     onPrediction: (m) => {
       if (m.type === 'leaderboard') queryClient.setQueryData(predictKeys.leaderboard(MATCH_ID), { leaderboard: m.top })
       else refreshPredictions()
@@ -86,7 +90,7 @@ export default function App() {
     {
       id: 'chat',
       label: 'Chat',
-      panel: <EmptyState title="Fan chat">Talk the match with every fan watching. Sign in to join the conversation.</EmptyState>,
+      panel: <ChatPanel matchId={MATCH_ID} offline={live.status === 'offline'} />,
     },
     {
       id: 'ask',

@@ -123,6 +123,16 @@ describe('useMatchFeed', () => {
     expect(onPrediction.mock.calls.map(([m]) => m.type)).toEqual(['prediction_window', 'prediction_scored', 'leaderboard'])
   })
 
+  it('hands chat messages to the chat handler and nothing else', () => {
+    const onChat = vi.fn()
+    const onPrediction = vi.fn()
+    renderHook(() => useMatchFeed('demo', { onChat, onPrediction }, asWebSocket))
+    const chat = { type: 'chat', id: 5, user: { id: 2, name: 'Ravi' }, text: 'shot!', createdAt: '2026-12-27T10:00:00Z', ts: 1 }
+    act(() => socket(0).serverSends(chat))
+    expect(onChat).toHaveBeenCalledWith(chat)
+    expect(onPrediction).not.toHaveBeenCalled()
+  })
+
   it('stops retrying when the server rejects the match, using its error message', () => {
     const { result } = renderHook(() => useMatchFeed('nope', {}, asWebSocket))
     act(() => socket(0).serverSends({ type: 'error', code: 4404, error: 'not_found', message: 'Unknown match.', ts: 1 }))

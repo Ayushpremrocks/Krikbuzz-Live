@@ -110,9 +110,17 @@ Body: `{text}`. The server checks in this order:
 If every check passes, the message is saved and published.
 - Success: **201** `{"id":..,"user":{"id":..,"name":".."},"text":"..","createdAt":".."}`.
 - Every request that passes checks 1 and 2 counts toward the rate limit, including ones moderation then rejects.
+- Length is counted in Unicode code points after trimming, so an emoji counts as 1. Control characters become spaces.
+- **429** carries `Retry-After` (whole seconds until the oldest counted message leaves the window). The window is per user per match and is checked atomically by one Lua script, so a burst of parallel requests lets exactly 5 through.
+- **Moderation:**
+  - The local filter normalises the text first: case, look-alike letters, leetspeak inside words, separators (`f.u.c.k`), repeated letters and Devanagari nukta.
+  - It then matches English, Hindi and Hinglish word lists, masked spellings (`ch*tiya`), insults aimed at a person (`you idiot`, `tu pagal`), threats and set phrases.
+  - If the local filter passes the text, the LLM classifier (Phase 6, through `LlmClient`) gets 800 ms. A timeout or error lets the local verdict stand.
+  - A blocked message is neither saved nor published. The error body is `{"error":"moderation_blocked","message":...}`.
+- The saved message is published to every instance and reaches each socket as `{type:"chat",id,user,text,createdAt,ts}`. A chat message carries no `seq`.
 
 ### (+) `GET /api/matches/:id/chat?limit=50`
-Public. Returns `{"messages":[...]}`, newest last.
+Public. Returns `{"messages":[...]}` for the current edition and earlier retained ones, newest last. `limit` is 1–100 (default 50); anything else is 400. Unknown match is 404.
 
 ### `POST /api/matches/:id/ask`
 Public, IP rate limited to 10 per minute (429). Body: `{question}`, 1–300 characters, otherwise 400.

@@ -39,6 +39,15 @@ type Handlers = {
   onCaughtUp?: () => void
   /** prediction_window, prediction_scored and leaderboard messages. */
   onPrediction?: (m: PredictionMsg) => void
+  onChat?: (m: ChatMsg) => void
+}
+
+export interface ChatMsg {
+  type: 'chat'
+  id: number
+  user: { id: number; name: string }
+  text: string
+  createdAt: string
 }
 
 export function useMatchFeed(matchId = 'demo', handlers: Handlers = {}, Socket: typeof WebSocket = WebSocket): MatchFeed {
@@ -136,6 +145,9 @@ export function useMatchFeed(matchId = 'demo', handlers: Handlers = {}, Socket: 
             break
           case 'match_event':
             handlersRef.current.onEvent?.(msg as unknown as MatchEventMsg)
+            break
+          case 'chat':
+            handlersRef.current.onChat?.(msg as unknown as ChatMsg)
             break
           case 'prediction_window':
           case 'prediction_scored':

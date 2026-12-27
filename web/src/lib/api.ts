@@ -2,12 +2,15 @@
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  /** Seconds from a Retry-After header (429), if the server sent one. */
+  readonly retryAfter: number | null
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, retryAfter: number | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.retryAfter = retryAfter
   }
 }
 
@@ -24,7 +27,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   const body: unknown = await res.json().catch(() => null)
   if (!res.ok) {
     const err = (body ?? {}) as { error?: string; message?: string }
-    throw new ApiError(res.status, err.error ?? 'http_error', err.message ?? `Request failed (${res.status}).`)
+    const retry = Number(res.headers.get('Retry-After'))
+    throw new ApiError(
+      res.status,
+      err.error ?? 'http_error',
+      err.message ?? `Request failed (${res.status}).`,
+      Number.isFinite(retry) && retry > 0 ? retry : null,
+    )
   }
   return body as T
 }

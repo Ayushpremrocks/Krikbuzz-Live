@@ -29,6 +29,12 @@ describe('apiFetch', () => {
     await expect(apiFetch('/api/x')).rejects.toMatchObject({ status: 409, code: 'conflict', message: 'Already predicted this over.' })
   })
 
+  it('keeps the Retry-After seconds of a 429', async () => {
+    const body = JSON.stringify({ error: 'rate_limited', message: 'Slow down' })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 429, headers: { 'Retry-After': '7' } })))
+    await expect(apiFetch('/api/x')).rejects.toMatchObject({ status: 429, retryAfter: 7 })
+  })
+
   it('reports a network failure as status 0', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     const err = await apiFetch('/api/x').catch((e: unknown) => e)
