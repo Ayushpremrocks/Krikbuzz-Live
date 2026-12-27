@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { ball } from './test/balls'
 import { FakeWebSocket } from './test/FakeWebSocket'
 
 function renderApp() {
@@ -65,5 +66,19 @@ describe('App shell', () => {
 
     await user.keyboard('{ArrowLeft}{Home}')
     expect(screen.getByRole('tab', { name: 'Live' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('shows live balls in the Live tab and announces a wicket', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response('{"status":"ok"}'))))
+    renderApp()
+    const ws = FakeWebSocket.instances[0]!
+    act(() => {
+      ws.serverSends({ type: 'hello', latestSeq: 0, instance: 'app1', ts: 1 })
+      ws.serverSends({ type: 'caught_up', lastSeq: 0, ts: 1 })
+      ws.serverSends(ball(1, 1, 1, { wicket: { kind: 'caught', playerOut: 'Arjun Mehra', fielder: 'Dev Rawal' } }))
+    })
+    expect(await screen.findByText('OUT! Arjun Mehra caught (Dev Rawal)')).toBeInTheDocument()
+    expect(screen.getByText('Wicket! Arjun Mehra caught by Dev Rawal. Score 10 for 1.')).toBeInTheDocument()
+    expect(screen.getByText(/^Live · app1$/)).toBeInTheDocument()
   })
 })

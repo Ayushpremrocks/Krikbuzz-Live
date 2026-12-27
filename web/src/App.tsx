@@ -1,16 +1,21 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { EmptyState } from './components/EmptyState'
 import { StatusPill } from './components/StatusPill'
 import { Tabs, type TabDef } from './components/Tabs'
 import { AccountPanel } from './features/auth/AccountPanel'
+import { LiveFeed } from './features/match/LiveFeed'
+import { Scorebug } from './features/match/Scorebug'
+import { matchKey, useMatch } from './features/match/useMatch'
+import { useMatchFeed, type MatchFeed } from './features/match/useMatchFeed'
 import { useHealth } from './features/system/useHealth'
-import { useRealtimeProbe } from './features/system/useRealtimeProbe'
 
 type TabId = 'live' | 'predict' | 'chat' | 'ask'
 
-function SystemStatus() {
+const MATCH_ID = 'demo'
+
+function SystemStatus({ probe }: { probe: MatchFeed }) {
   const health = useHealth()
-  const probe = useRealtimeProbe()
 
   const api = health.isPending ? (
     <StatusPill tone="warn">API checking</StatusPill>
@@ -21,13 +26,19 @@ function SystemStatus() {
   )
 
   const realtime =
-    probe.status === 'open' ? (
+    probe.status === 'live' ? (
       <StatusPill tone="ok">
-        Live link{probe.rttMs !== null ? ` · ${probe.rttMs} ms` : ''}
+        Live{probe.rttMs !== null ? ` · ${probe.rttMs} ms` : ''}
         {probe.instance ? ` · ${probe.instance}` : ''}
       </StatusPill>
+    ) : probe.status === 'replaying' ? (
+      <StatusPill tone="warn">Catching up</StatusPill>
     ) : probe.status === 'reconnecting' ? (
       <StatusPill tone="warn">Reconnecting</StatusPill>
+    ) : probe.status === 'offline' ? (
+      <StatusPill tone="bad">Offline</StatusPill>
+    ) : probe.status === 'failed' ? (
+      <StatusPill tone="bad">Feed unavailable</StatusPill>
     ) : (
       <StatusPill tone="warn">Connecting</StatusPill>
     )
@@ -42,12 +53,16 @@ function SystemStatus() {
 
 export default function App() {
   const [tab, setTab] = useState<TabId>('live')
+  const queryClient = useQueryClient()
+  const match = useMatch(MATCH_ID)
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: matchKey(MATCH_ID) })
+  const live = useMatchFeed(MATCH_ID, { onEvent: refresh, onCaughtUp: refresh })
 
   const tabs: TabDef<TabId>[] = [
     {
       id: 'live',
       label: 'Live',
-      panel: <EmptyState title="Ball by ball">Every delivery, commentary and over summary lands here the moment it is bowled.</EmptyState>,
+      panel: <LiveFeed feed={live.feed} status={live.status} failure={live.failure} />,
     },
     {
       id: 'predict',
@@ -81,12 +96,16 @@ export default function App() {
           <AccountPanel />
         </div>
         <div className="mt-3 rounded-xl bg-night-950/60 p-3 ring-1 ring-night-700">
-          <p className="font-display text-lg uppercase tracking-wide text-mist">Match centre warming up</p>
+          <Scorebug match={match.data} last={live.feed.balls.at(-1)} pending={match.isPending} error={match.isError} />
           <div className="mt-2">
-            <SystemStatus />
+            <SystemStatus probe={live} />
           </div>
         </div>
       </header>
+      {/* Wickets and over summaries only, announced politely. */}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {live.announcement}
+      </div>
       <main className="flex-1">
         <Tabs label="Match centre" tabs={tabs} selected={tab} onSelect={setTab} />
       </main>
