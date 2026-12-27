@@ -90,3 +90,14 @@ krikbuzz:
     commentary-balls: ${COMMENTARY_LLM_BALLS:highlights}
     commentary-timeout: ${COMMENTARY_LLM_TIMEOUT:2s}
     ask-timeout: ${ASK_LLM_TIMEOUT:3s}
+  # Wicket alerts by Web Push. Without VAPID keys the pair is derived from JWT_SECRET.
+  push:
+    enabled: ${PUSH_ENABLED:true}
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${PUSH_SUBJECT:https://krikbuzz-live-bsbo.onrender.com}
+    ttl: ${PUSH_TTL:120s}
+    max-per-user: 5
+    # Only the browsers' own push services: we never POST to an arbitrary URL.
+    allowed-hosts: fcm.googleapis.com,.push.services.mozilla.com,.notify.windows.com,.push.apple.com
+    allow-http: false

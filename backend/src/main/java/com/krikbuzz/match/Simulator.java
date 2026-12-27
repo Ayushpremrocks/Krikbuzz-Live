@@ -38,6 +38,7 @@ public class Simulator implements SmartLifecycle {
 	private final MatchPublisher publisher;
 	private final Commentator commentator;
 	private final com.krikbuzz.summary.InningsSummaryService summaries;
+	private final com.krikbuzz.push.PushService push;
 	private final LeaderboardService leaderboard;
 	private final StringRedisTemplate redis;
 	private final Clock clock;
@@ -58,8 +59,9 @@ public class Simulator implements SmartLifecycle {
 
 	public Simulator(SimProperties props, SimulatorLease lease, MatchRepository repo, BallWriter writer,
 			MatchPublisher publisher, Commentator commentator, LeaderboardService leaderboard, StringRedisTemplate redis,
-			Clock clock, com.krikbuzz.summary.InningsSummaryService summaries) {
+			Clock clock, com.krikbuzz.summary.InningsSummaryService summaries, com.krikbuzz.push.PushService push) {
 		this.summaries = summaries;
+		this.push = push;
 		this.leaderboard = leaderboard;
 		this.props = props;
 		this.lease = lease;
@@ -213,6 +215,7 @@ public class Simulator implements SmartLifecycle {
 		lastBallAt = written.ball().createdAt();
 		written.messages().forEach(m -> publisher.publish(MATCH, m));
 		commentator.commentOn(MATCH, written.ball());
+		push.onWicket(working, written.ball());
 		for (int innings : written.endedInnings()) {
 			// Facts are copied now, on this thread: the state keeps moving once the next ball is bowled.
 			summaries.onInningsEnd(MATCH, com.krikbuzz.summary.SummaryFacts.of(working, innings), written.ball().seq());

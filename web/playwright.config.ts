@@ -17,6 +17,10 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'mobile-360', use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 780 }, hasTouch: true } },
+    {
+      name: 'mobile-360',
+      // Full Chromium (new headless), not the headless shell: it has notifications for the push test.
+      use: { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 360, height: 780 }, hasTouch: true },
+    },
   ],
 })

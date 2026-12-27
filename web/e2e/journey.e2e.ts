@@ -61,8 +61,8 @@ test('a fan follows the match, reads the card, asks, signs up and chats at 360 p
   // Chat: signed out sees the prompt; sign up from the header, then send.
   await page.getByRole('tab', { name: 'Chat' }).click()
   await expect(page.getByText('Sign in to join the chat.')).toBeVisible()
-  await page.getByRole('region', { name: 'Fan chat' }).getByRole('button', { name: 'Sign in' }).click()
-  const form = page.getByRole('form', { name: 'Sign in' })
+  await page.getByRole('region', { name: 'Fan chat' }).getByRole('button', { name: 'Sign in', exact: true }).click()
+  const form = page.getByRole('form', { name: 'Sign in', exact: true })
   await form.getByRole('button', { name: 'New here? Create an account' }).click()
   const signup = page.getByRole('form', { name: 'Create account' })
   await signup.getByLabel('Name').fill('E2E Fan')
@@ -128,4 +128,32 @@ test('focus is always visible on keyboard navigation', async ({ page }) => {
   })
   expect(outline.style).not.toBe('none')
   expect(outline.width).toBeGreaterThanOrEqual(2)
+})
+
+test.describe('wicket alerts', () => {
+  test('a wicket push from the server becomes a notification', async ({ page, context, baseURL }) => {
+    await context.grantPermissions(['notifications'], { origin: baseURL })
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('ServiceWorker.enable')
+    const registered = new Promise<{ registrationId: string; scopeURL: string }>((resolve) =>
+      cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => {
+        if (e.registrations[0]) resolve(e.registrations[0])
+      }),
+    )
+    await page.goto('/')
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    const reg = await registered
+
+    // The browser hands the decrypted payload to the service worker; CDP delivers it the same way.
+    await cdp.send('ServiceWorker.deliverPushMessage', {
+      origin: new URL(reg.scopeURL).origin,
+      registrationId: reg.registrationId,
+      data: JSON.stringify({ title: 'WICKET! A. Varma 28 (19)', body: 'c G. Rawat b P. Hansda · River Rangers 63/3 (7.5 ov)', tag: 'wicket-1', seq: 1 }),
+    })
+
+    await expect
+      .poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body])))
+      .toEqual([['WICKET! A. Varma 28 (19)', 'c G. Rawat b P. Hansda · River Rangers 63/3 (7.5 ov)']])
+    await expect(page.getByRole('region', { name: /Wicket alerts/ })).toBeVisible()
+  })
 })

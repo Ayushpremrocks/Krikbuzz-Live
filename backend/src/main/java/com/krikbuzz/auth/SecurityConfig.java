@@ -52,6 +52,7 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/matches/*/predictions", "/api/matches/*/chat").authenticated()
 				.requestMatchers(HttpMethod.GET, "/api/matches/*/predictions").authenticated()
 				.requestMatchers("/api/me").authenticated()
+				.requestMatchers("/api/push/subscriptions").authenticated()
 				.anyRequest().permitAll())
 			.oauth2ResourceServer(rs -> rs
 				.jwt(jwt -> jwt.decoder(tokens.decoder()).jwtAuthenticationConverter(SecurityConfig::toAuthentication))

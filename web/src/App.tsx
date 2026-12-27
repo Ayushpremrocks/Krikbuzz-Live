@@ -16,6 +16,7 @@ import { addChatMessage, chatKey } from './features/chat/api'
 import { ChatPanel } from './features/chat/ChatPanel'
 import { predictKeys } from './features/predict/api'
 import { PredictPanel } from './features/predict/PredictPanel'
+import { WicketAlerts } from './features/push/WicketAlerts'
 import { useHealth } from './features/system/useHealth'
 
 type TabId = 'live' | 'card' | 'predict' | 'chat' | 'ask'
@@ -88,7 +89,12 @@ export default function App() {
     {
       id: 'live',
       label: 'Live',
-      panel: <LiveFeed feed={live.feed} status={live.status} failure={live.failure} matchId={MATCH_ID} />,
+      panel: (
+        <div className="space-y-4">
+          <WicketAlerts offline={live.status === 'offline'} />
+          <LiveFeed feed={live.feed} status={live.status} failure={live.failure} matchId={MATCH_ID} />
+        </div>
+      ),
     },
     {
       id: 'card',

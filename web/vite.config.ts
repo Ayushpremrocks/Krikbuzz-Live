@@ -36,6 +36,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png}', 'assets/barlow-condensed-latin-*.woff2'],
+        // Wicket alerts: the push and notification-click handlers (public/push-sw.js).
+        importScripts: ['push-sw.js'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/actuator/],
         runtimeCaching: [

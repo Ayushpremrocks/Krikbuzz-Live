@@ -141,6 +141,22 @@ Public. G2 innings summaries, newest first: the current edition's, then the prev
 - The **three highlights** are computed from the innings and written from templates: the top scorer, the best bowler (or the tightest spell) and the biggest over. They are never model-written.
 - The **summary** sentence may come from the model, which sees only a facts snapshot of the innings. It is rejected for the template if it uses a number not in the facts, names a player or team not in the facts, names the wrong winner, or is not short plain text.
 
+### (+) Wicket alerts (Web Push)
+- `GET /api/push/key` is public: `{"enabled":true,"publicKey":"<VAPID, base64url>"}`, or `{"enabled":false}`.
+- `POST /api/push/subscriptions` needs a token (401). The body is the browser's `PushSubscription.toJSON()`: `{endpoint, keys:{p256dh, auth}}`. Success is **201** `{"subscribed":true}`.
+  - It returns 400 unless the endpoint is `https` on a browser push service (FCM, Mozilla, Windows, Apple), with no user info or port, at most 1024 chars. Our server POSTs there, so no other URL is accepted (no SSRF).
+  - It also returns 400 unless `p256dh` is a P-256 point on the curve and `auth` is 16 bytes.
+  - Subscribing again updates the existing row. A fan keeps their 5 newest browsers.
+- `GET /api/push/subscriptions?endpoint=` returns `{"subscribed":bool}` for the signed-in fan.
+- `DELETE /api/push/subscriptions {endpoint}` returns **204**. It removes only the caller's own row.
+- Sending:
+  - Only the simulator's lease holder sends, after the wicket ball is committed and published, so each wicket is sent once.
+  - The alert is `{title, body, tag, seq}`, for example `WICKET! A. Varma 28 (19)` and `c G. Rawat b P. Hansda · River Rangers 63/3 (7.5 ov)`. `seq` is the wicket ball's seq.
+  - It is encrypted for each browser (RFC 8291 `aes128gcm`) and signed with VAPID (RFC 8292). Headers: `TTL: 120`, `Urgency: high`, `Topic: wicket`.
+  - If the push service answers 404 or 410, the subscription is deleted.
+  - Delivery is best effort. If the holder crashes between the commit and the send, that one alert is lost. A ball is never lost.
+- VAPID keys come from `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Without them, a key pair is derived from `JWT_SECRET` by HKDF, so every instance agrees on it.
+
 ### (+) `GET /api/ai/status`
 Public. `{"providers":[{name,model,configured,breaker,usedToday,dailyCap,ok,failed}],"fallback":"template"}`. It never includes keys.
 
