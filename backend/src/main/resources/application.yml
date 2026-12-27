@@ -28,6 +28,9 @@ server:
   shutdown: graceful
   # Caddy terminates TLS and sets X-Forwarded-*; trust it so scheme and client IP are right.
   forward-headers-strategy: framework
+  # The PWA manifest, served from the jar on the single-service deploy.
+  mime-mappings:
+    webmanifest: application/manifest+json
 
 management:
   endpoints:

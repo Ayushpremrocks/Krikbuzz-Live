@@ -30,11 +30,21 @@ test('a fan follows the match, reads the card, asks, signs up and chats at 360 p
   await noHorizontalScroll(page)
   await page.screenshot({ path: `${shots}/2-scorecard.png`, fullPage: true })
   // Scrolled down, the tabs stay pinned and a compact score replaces the scorebug.
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  // Early in an innings the card can be too short to scroll; a spacer makes the check independent of match state.
+  await page.evaluate(() => {
+    const spacer = document.createElement('div')
+    spacer.id = 'e2e-spacer'
+    spacer.style.height = '2000px'
+    document.querySelector('[role=tabpanel]:not([hidden])')!.append(spacer)
+    window.scrollTo(0, document.body.scrollHeight)
+  })
   await expect(page.getByRole('tablist', { name: 'Match centre' })).toBeInViewport()
   await expect(page.getByTestId('score-strip')).toBeVisible()
   await page.screenshot({ path: `${shots}/2b-scrolled.png` })
-  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.evaluate(() => {
+    document.getElementById('e2e-spacer')?.remove()
+    window.scrollTo(0, 0)
+  })
 
   // Ask: a suggestion, answered from the data, and the answer takes focus.
   await page.getByRole('tab', { name: 'Ask' }).click()
@@ -72,6 +82,26 @@ test('a fan follows the match, reads the card, asks, signs up and chats at 360 p
   await expect(page.getByRole('radio', { name: /0-5/ }).or(page.getByText(/predictions are closed|no over/i)).first()).toBeVisible()
   await noHorizontalScroll(page)
   await page.screenshot({ path: `${shots}/5-predict.png`, fullPage: true })
+})
+
+test('the scorecard opens offline once the app has been visited (PWA)', async ({ page, context }) => {
+  await page.goto('/')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  // A second load runs under the service worker's control, which caches the match reads.
+  await page.reload()
+  await page.getByRole('tab', { name: 'Scorecard' }).click()
+  await expect(page.getByRole('table', { name: /^Batting, / })).toBeVisible()
+
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: /Krik/ })).toBeVisible()
+  await page.getByRole('tab', { name: 'Scorecard' }).click()
+  await expect(page.getByRole('table', { name: /^Batting, / })).toBeVisible()
+  await expect(page.getByText('Showing the last scorecard received')).toBeVisible()
+  await page.screenshot({ path: `${shots}/6-offline-scorecard.png` })
+  await context.setOffline(false)
 })
 
 test('reduced motion turns the animations off', async ({ browser }) => {
