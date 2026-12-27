@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { EmptyState } from './components/EmptyState'
 import { StatusPill } from './components/StatusPill'
 import { Tabs, type TabDef } from './components/Tabs'
+import { AskPanel } from './features/ask/AskPanel'
 import { AccountPanel } from './features/auth/AccountPanel'
 import { LiveFeed } from './features/match/LiveFeed'
 import { Scorebug } from './features/match/Scorebug'
@@ -95,7 +95,7 @@ export default function App() {
     {
       id: 'ask',
       label: 'Ask',
-      panel: <EmptyState title="Ask the match">Questions like "who is the top scorer?" answered straight from the ball data.</EmptyState>,
+      panel: <AskPanel matchId={MATCH_ID} offline={live.status === 'offline'} />,
     },
   ]
 
