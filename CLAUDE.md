@@ -78,6 +78,7 @@ Commands are added as each phase lands. Keep this list current.
 
 ### Predictions
 - An over locks in the same tx that inserts its first delivery. Prediction tx read the `matches` row `FOR SHARE`.
+  - Both first take the match's advisory lock (`pg_advisory_xact_lock_shared` for predictions, exclusive for the ball), so prediction traffic can never starve a ball.
 - A DB unique constraint on (user, match, edition, innings, over) makes a duplicate or late prediction return 409.
 - Scoring:
   - 10 points for the exact bucket, 3 for an adjacent one.

@@ -74,11 +74,17 @@ Needs a token, otherwise 401. Body: `{innings, over, bucket}`.
 
 - The prediction binds to the **current edition** on the server. Once an edition's final ball is bowled, predictions bind to the next edition, which starts on the next tick.
 - Any over that has **not yet started** in that edition can be predicted. The UI offers only the next over.
-- Success: **201** `{"id":..,"edition":..,"innings":..,"over":..,"bucket":"6-10","status":"pending"}`.
-- 400 for invalid fields. **409** if this user already predicted that over, or the over has already started (it is locked).
+- Success: **201** `{"id":..,"edition":..,"innings":..,"over":..,"bucket":"6-10","status":"pending","points":0,"actualRuns":null,"createdAt":".."}`.
+- 400 for invalid fields (checked after the token, before the match exists check). **409** if this user already predicted that over, the over has already started (it is locked), or its innings has already ended (its remaining overs will never be bowled).
+- An admin restart abandons the edition: every pending prediction in it, including the over in progress, is void.
 
 ### (+) `GET /api/matches/:id/predictions/open`
 The token is optional. Returns `{"edition":..,"innings":..,"over":..,"ballsUntilLock":..,"myPrediction":null|{...}}`.
+- The over is the next one not yet started: the over after the one being bowled, or, between overs, the one about to start. After the 20th over of an innings it is over 1 of the chase, then over 1 of the next edition.
+- `ballsUntilLock` counts the **legal** balls left in the over being bowled (wides and no-balls add deliveries). `0` means the predicted over starts, and locks, with the next delivery.
+
+### (+) `GET /api/matches/:id/predictions`
+Needs a token. The caller's latest 20 predictions, newest first: `{"predictions":[{...,"status":"pending"|"scored"|"void","points":..,"actualRuns":..}]}`.
 
 ### `GET /api/matches/:id/leaderboard`
 Public. Returns:
@@ -87,7 +93,8 @@ Public. Returns:
 ```
 - Points are cumulative across all editions of the match.
 - Ranking is competition ranking (1, 1, 3), ordered by points descending, then name.
-- Shows the top 50.
+- `predictions` counts every prediction the fan made for the match (pending, scored and void).
+- Shows the top 50. Reads are cached for 1 s; the socket's `leaderboard` message carries a fresh top 50 whenever an over is scored.
 
 ### `POST /api/matches/:id/chat`
 Body: `{text}`. The server checks in this order:
@@ -169,8 +176,8 @@ When the server rejects a connection (4400 or 4404), it first sends `{"type":"er
 |---|---|
 | `commentary` | `ballSeq, text, source` (`llm`\|`template`) |
 | `chat` | `id, user{id,name}, text, createdAt` |
-| `prediction_window` | `edition, innings, over, status` (`open`\|`locked`), `ballSeq` |
-| `prediction_scored` | `edition, innings, over, runs, bucket, ballSeq` |
+| `prediction_window` | `edition, innings, over, status` (`open`\|`locked`), `ballSeq`. `locked` comes with an over's first delivery; `open` names the next over to predict, sent then and when an innings or edition ends. |
+| `prediction_scored` | `edition, innings, over, runs, bucket, ballSeq`. Sent for every over when it ends, whether or not anyone predicted it; `bucket` is the bucket the over's runs fell in. |
 | `leaderboard` | `top[]`, with the same item shape as REST |
 | `match_event` | `kind` (`edition_start`\|`innings_end`\|`result`), details, `ballSeq` |
 | `innings_summary` | `edition, innings, summary, highlights[3]` (Phase 8) |
@@ -203,7 +210,8 @@ When the server rejects a connection (4400 or 4404), it first sends `{"type":"er
 
 - If an innings ends mid-over, that over is scored on the runs made.
 - A predicted over that never starts is **void** and scores 0 points.
-- Scoring is idempotent.
+- Scoring is idempotent: it only moves rows out of `status='pending'`, so a replayed or retried scoring changes nothing.
+- How the lock holds under load: a prediction's transaction reads the `matches` row `FOR SHARE`, so it waits for any ball transaction (which updates that row) and then sees the over's row if that ball started it. Both sides first queue on a Postgres advisory lock (shared for predictions, exclusive for the ball): without it, a steady stream of `FOR SHARE` readers can keep the ball's update waiting. With it, the ball waits only for predictions already in flight.
 
 ## Data retention
 
