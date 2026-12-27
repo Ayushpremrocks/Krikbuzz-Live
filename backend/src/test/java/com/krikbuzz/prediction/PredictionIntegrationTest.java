@@ -422,6 +422,7 @@ class PredictionIntegrationTest {
 		assertThat(open.body().path("innings").asInt()).isEqualTo(1);
 		assertThat(open.body().path("over").asInt()).isEqualTo(2);
 		assertThat(open.body().path("ballsUntilLock").asInt()).isEqualTo(5);
+		assertThat(open.body().path("available").asBoolean()).isTrue();
 		assertThat(open.body().has("myPrediction")).isTrue();
 	}
 

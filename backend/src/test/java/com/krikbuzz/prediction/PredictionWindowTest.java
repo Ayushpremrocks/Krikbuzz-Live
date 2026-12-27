@@ -71,7 +71,7 @@ class PredictionWindowTest {
 	}
 
 	@Test
-	void duringTheLastOverOfTheChaseTheNextEditionIsOpen() {
+	void duringTheLastOverOfTheChaseTheNextEditionIsShownButNotYetAvailable() {
 		MatchState s = fresh();
 		while (s.current().number == 1) {
 			s.apply(wicket(s));
@@ -80,7 +80,7 @@ class PredictionWindowTest {
 		while (s.current().legalBalls < 19 * 6 + 1) {
 			s.apply(legal(s, 0));
 		}
-		assertThat(PredictionWindow.next(4, s)).isEqualTo(new PredictionWindow(5, 1, 1, 5));
+		assertThat(PredictionWindow.next(4, s)).isEqualTo(new PredictionWindow(5, 1, 1, 5, false));
 	}
 
 	@Test

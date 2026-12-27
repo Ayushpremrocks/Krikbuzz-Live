@@ -52,7 +52,9 @@ public class PredictionService {
 				else {
 					edition = ed.currentEdition();
 					if (innings <= ed.closedInnings()) {
-						throw conflict("Innings " + innings + " is over: its overs can no longer be predicted.");
+						throw conflict(innings == 1 && ed.closedInnings() == 1
+								? "Innings 1 is over: predict the chase, or the next edition once this one ends."
+								: "Innings " + innings + " is over: its overs can no longer be predicted.");
 					}
 					if (repo.overStarted(matchId, edition, innings, over)) {
 						throw conflict("Over " + over + " of innings " + innings + " has started: predictions are locked.");

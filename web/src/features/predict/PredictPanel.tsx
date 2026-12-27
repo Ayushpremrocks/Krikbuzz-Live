@@ -44,11 +44,15 @@ function PredictForm({ matchId }: { matchId: string }) {
         <h2 id={`${ids}-h`} className="font-display text-xl font-semibold uppercase tracking-wide">
           {heading}
         </h2>
-        <span className="text-xs text-saffron-300">{lockText(w.ballsUntilLock)}</span>
+        <span className="text-xs text-saffron-300">{w.available ? lockText(w.ballsUntilLock) : 'Next match'}</span>
       </div>
       <p className="mt-1 text-sm text-mist">How many runs will this over bring? Extras count.</p>
 
-      {mine ? (
+      {!w.available && !mine ? (
+        <p className="mt-4 rounded-xl bg-night-950/60 p-3 text-sm text-mist">
+          This is the last over of the match. Calls for the next match open the moment it ends.
+        </p>
+      ) : mine ? (
         <p className="mt-4 rounded-xl bg-pitch-500/15 p-3 text-sm">
           Your call: <strong className="font-display text-lg">{mine.bucket}</strong> runs. Scored when the over ends.
         </p>

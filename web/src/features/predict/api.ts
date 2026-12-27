@@ -23,6 +23,8 @@ export interface OpenWindow {
   over: number
   /** Legal balls left in the over being bowled; 0 means the next delivery locks it. */
   ballsUntilLock: number
+  /** False during the chase's last over: the next edition opens for calls when this one ends. */
+  available: boolean
   myPrediction: Prediction | null
 }
 

@@ -8,8 +8,15 @@ import com.krikbuzz.match.MatchState;
  *
  * @param ballsUntilLock legal balls left in the over being bowled; 0 means the predicted over
  *                       starts, and locks, with the next delivery
+ * @param available      false only during the chase's 20th over: nothing in this edition can
+ *                       still be predicted, and the next edition only takes predictions once
+ *                       this one ends (predictions bind to the current edition until then)
  */
-public record PredictionWindow(int edition, int innings, int over, int ballsUntilLock) {
+public record PredictionWindow(int edition, int innings, int over, int ballsUntilLock, boolean available) {
+
+	PredictionWindow(int edition, int innings, int over, int ballsUntilLock) {
+		this(edition, innings, over, ballsUntilLock, true);
+	}
 
 	public static final int OVERS = 20;
 
@@ -29,7 +36,7 @@ public record PredictionWindow(int edition, int innings, int over, int ballsUnti
 			return new PredictionWindow(currentEdition, inn.number, nextOver, remaining);
 		}
 		return inn.number == 1 ? new PredictionWindow(currentEdition, 2, 1, remaining)
-				: new PredictionWindow(currentEdition + 1, 1, 1, remaining);
+				: new PredictionWindow(currentEdition + 1, 1, 1, remaining, false);
 	}
 
 }

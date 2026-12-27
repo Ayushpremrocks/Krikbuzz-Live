@@ -10,7 +10,7 @@ import { FakeWebSocket } from './test/FakeWebSocket'
 function okFetch() {
   return vi.fn((url: string) => {
     const body = url.endsWith('/predictions/open')
-      ? { edition: 1, innings: 1, over: 1, ballsUntilLock: 0, myPrediction: null }
+      ? { edition: 1, innings: 1, over: 1, ballsUntilLock: 0, available: true, myPrediction: null }
       : url.endsWith('/leaderboard')
         ? { leaderboard: [] }
         : url.endsWith('/balls') || url.includes('/balls?')

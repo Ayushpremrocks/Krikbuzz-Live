@@ -21,7 +21,7 @@ function serve(routes: Routes) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     calls.push({ url, init })
     if (url.endsWith('/predictions/open')) {
-      return Promise.resolve(json(routes.open ?? { edition: 3, innings: 1, over: 7, ballsUntilLock: 4, myPrediction: null }))
+      return Promise.resolve(json(routes.open ?? { edition: 3, innings: 1, over: 7, ballsUntilLock: 4, available: true, myPrediction: null }))
     }
     if (url.endsWith('/leaderboard')) return Promise.resolve(json(routes.leaderboard ?? { leaderboard: [] }))
     if (url.endsWith('/predictions') && init?.method === 'POST') {
@@ -112,12 +112,22 @@ describe('PredictPanel', () => {
         innings: 2,
         over: 1,
         ballsUntilLock: 0,
+        available: true,
         myPrediction: { id: 4, edition: 3, innings: 2, over: 1, bucket: '0-5', status: 'pending', points: 0, actualRuns: null, createdAt: '' },
       },
     })
     renderPanel()
     expect(await screen.findByText('Locks with the next ball')).toBeInTheDocument()
     expect(screen.getByText(/Your call:/)).toHaveTextContent('Your call: 0-5 runs.')
+    expect(screen.queryByRole('button', { name: 'Lock it in' })).not.toBeInTheDocument()
+  })
+
+  it('explains that the next match opens after the last over instead of offering a call', async () => {
+    signIn()
+    serve({ open: { edition: 4, innings: 1, over: 1, ballsUntilLock: 3, available: false, myPrediction: null } })
+    renderPanel()
+    expect(await screen.findByText(/This is the last over of the match/)).toBeInTheDocument()
+    expect(screen.getByText('Next match')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Lock it in' })).not.toBeInTheDocument()
   })
 

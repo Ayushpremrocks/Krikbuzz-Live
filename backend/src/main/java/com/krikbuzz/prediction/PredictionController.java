@@ -70,6 +70,7 @@ class PredictionController {
 		body.put("innings", open.window().innings());
 		body.put("over", open.window().over());
 		body.put("ballsUntilLock", open.window().ballsUntilLock());
+		body.put("available", open.window().available());
 		body.put("myPrediction", open.mine().map(PredictionView::of).orElse(null));
 		return body;
 	}

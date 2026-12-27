@@ -79,8 +79,9 @@ Needs a token, otherwise 401. Body: `{innings, over, bucket}`.
 - An admin restart abandons the edition: every pending prediction in it, including the over in progress, is void.
 
 ### (+) `GET /api/matches/:id/predictions/open`
-The token is optional. Returns `{"edition":..,"innings":..,"over":..,"ballsUntilLock":..,"myPrediction":null|{...}}`.
+The token is optional. Returns `{"edition":..,"innings":..,"over":..,"ballsUntilLock":..,"available":true,"myPrediction":null|{...}}`.
 - The over is the next one not yet started: the over after the one being bowled, or, between overs, the one about to start. After the 20th over of an innings it is over 1 of the chase, then over 1 of the next edition.
+- `available` is `false` only during the chase's 20th over. Nothing in the edition can still be predicted then, and predictions bind to the current edition until it ends, so the next edition's over 1 is shown but cannot be called yet (a call returns 409).
 - `ballsUntilLock` counts the **legal** balls left in the over being bowled (wides and no-balls add deliveries). `0` means the predicted over starts, and locks, with the next delivery.
 
 ### (+) `GET /api/matches/:id/predictions`
