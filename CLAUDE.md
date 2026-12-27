@@ -28,7 +28,8 @@ Commands are added as each phase lands. Keep this list current.
 | Prediction end-to-end check (creates 4 fan accounts: local or staging only) | `node scripts/predictions_smoke.mjs http://localhost` |
 | Chat end-to-end check (creates 2 fan accounts: local or staging only) | `node scripts/chat_smoke.mjs http://localhost` |
 | Ask and commentary check (read-only, safe on live) | `node scripts/ask_smoke.mjs <base-url>` |
-| Contract test | `BASE_URL=https://<host> scripts/contract_test.sh` |
+| Contract test (read-only, safe on live; `CONTRACT_WRITE=1` adds signup, predictions and chat: local or staging only) | `BASE_URL=https://<host> scripts/contract_test.sh` |
+| New VAPID key pair for wicket push (optional; without one it is derived from `JWT_SECRET`) | `node scripts/vapid_keys.mjs` |
 | Rolling deploy (on the server, in `~/krikbuzz`) | `API_IMAGE=... WEB_IMAGE=... ./rolling_deploy.sh` (CI runs this on every push to `main` once `DEPLOY_ENABLED=true`) |
 | Render image (free single-service deploy) | `docker build -t krikbuzz-render .` (Render builds it from `render.yaml` after CI passes) |
 | Lint the CI workflow | `MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -w "$PWD"):/repo" -w /repo rhysd/actionlint:latest` |
