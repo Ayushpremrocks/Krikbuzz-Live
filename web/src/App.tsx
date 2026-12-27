@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { EmptyState } from './components/EmptyState'
 import { StatusPill } from './components/StatusPill'
 import { Tabs, type TabDef } from './components/Tabs'
+import { AccountPanel } from './features/auth/AccountPanel'
 import { useHealth } from './features/system/useHealth'
 import { useRealtimeProbe } from './features/system/useRealtimeProbe'
 
@@ -75,6 +76,9 @@ export default function App() {
           <span className="rounded bg-wicket-500 px-2 py-0.5 font-display text-sm font-bold uppercase tracking-widest" aria-hidden="true">
             Live
           </span>
+        </div>
+        <div className="mt-3">
+          <AccountPanel />
         </div>
         <div className="mt-3 rounded-xl bg-night-950/60 p-3 ring-1 ring-night-700">
           <p className="font-display text-lg uppercase tracking-wide text-mist">Match centre warming up</p>

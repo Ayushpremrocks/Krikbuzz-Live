@@ -47,6 +47,9 @@ describe('App shell', () => {
     const user = userEvent.setup()
     renderApp()
 
+    // The header's Sign in button comes first in tab order, then the selected tab.
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus()
     await user.tab()
     expect(screen.getByRole('tab', { name: 'Live' })).toHaveFocus()
 
