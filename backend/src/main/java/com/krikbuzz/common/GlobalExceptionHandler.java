@@ -5,7 +5,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -18,6 +20,19 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+	@ExceptionHandler(ApiException.class)
+	ResponseEntity<ApiError> api(ApiException ex) {
+		return error(ex.status(), ex.code(), ex.getMessage());
+	}
+
+	@ExceptionHandler(MethodArgumentNotValidException.class)
+	ResponseEntity<ApiError> invalid(MethodArgumentNotValidException ex) {
+		FieldError field = ex.getBindingResult().getFieldError();
+		String message = field == null ? "Request is not valid."
+				: field.getField() + ": " + field.getDefaultMessage();
+		return error(HttpStatus.BAD_REQUEST, "validation_failed", message);
+	}
 
 	@ExceptionHandler(NoResourceFoundException.class)
 	ResponseEntity<ApiError> notFound(NoResourceFoundException ex) {

@@ -41,7 +41,10 @@ Body: `{email, password, name}`.
 - 400 for invalid input, 409 if the email is already registered.
 
 ### `POST /api/auth/login`
-Body: `{email, password}`. Returns **200** with the same body as signup, or 401 for wrong credentials.
+Body: `{email, password}`. Returns **200** with the same body as signup, or 401 for wrong credentials. A wrong password and an unknown email get the identical 401 response.
+
+### (+) `GET /api/me`
+Needs a token. Returns **200** `{"user":{"id":1,"email":"...","name":"...","role":"fan"}}`, read fresh from the database. 401 without a valid token.
 
 ### `GET /api/matches`
 Public. Returns:

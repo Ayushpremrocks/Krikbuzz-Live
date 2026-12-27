@@ -2,3 +2,9 @@
 krikbuzz:
   # No traffic to drain in tests; keeps context shutdown instant.
   shutdown-drain: 0s
+  auth:
+    # Test-only values; production reads JWT_SECRET / ADMIN_* from the environment.
+    jwt-secret: test-only-jwt-secret-0123456789abcdef-0123456789
+    admin-email: Admin@Test.Krikbuzz
+    admin-password: test-admin-password
+    admin-name: Test Admin

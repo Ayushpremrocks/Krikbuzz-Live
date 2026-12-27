@@ -33,6 +33,7 @@ Commands are added as each phase lands. Keep this list current.
 - Apps drain before stopping: they report not-ready, then keep serving for `SHUTDOWN_DRAIN` (6s). Caddy health-checks `/actuator/health/readiness`, which is reached on the internal network only. Measured: 0 failed out of 633 requests during a full rollout.
 
 - **Current live host: Render free plan** (`render.yaml`). One web service serves the React build (packaged into the jar, see `SpaWebConfig`), `/api` and `/ws`; free Postgres (expires 30 days after creation) and free Key Value. It runs **one instance**, so G1 (two instances) is proven by the local Compose stack, not the live link. `KeepAlive` pings the public URL every 5 min so the free service never spins down. Measured at 512 MB / 0.1 CPU: ready in ~60s, 161 MB used.
+- `JWT_SECRET` (32+ bytes, same on every instance) is required: the app refuses to start without it. Render generates it; locally put it in `.env` / `deploy/.env`.
 - The EC2 Compose + Caddy path stays ready for when a VM is available.
 
 ## How we work
