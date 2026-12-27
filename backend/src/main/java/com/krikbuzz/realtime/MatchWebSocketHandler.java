@@ -2,6 +2,7 @@ package com.krikbuzz.realtime;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +37,12 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(MatchWebSocketHandler.class);
 	private static final Set<String> KNOWN_MATCHES = Set.of("demo");
+	/**
+	 * Some proxies (Render's edge) drop a close frame sent while the upgrade is still being set
+	 * up. Rejections therefore send an {@code error} message first, then close shortly after,
+	 * off the handshake thread.
+	 */
+	static final Duration REJECT_CLOSE_DELAY = Duration.ofMillis(200);
 
 	private final JsonMapper json;
 	private final Clock clock;
@@ -54,11 +61,11 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 		String since = query.getFirst("since");
 
 		if (matchId == null || matchId.isBlank() || (since != null && parseSince(since) < 0)) {
-			session.close(BAD_REQUEST);
+			reject(session, BAD_REQUEST, "bad_request");
 			return;
 		}
 		if (!KNOWN_MATCHES.contains(matchId)) {
-			session.close(UNKNOWN_MATCH);
+			reject(session, UNKNOWN_MATCH, "not_found");
 			return;
 		}
 
@@ -87,6 +94,26 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 	@Override
 	public void handleTransportError(WebSocketSession session, Throwable exception) {
 		log.debug("WebSocket transport error on {}: {}", session.getId(), exception.toString());
+	}
+
+	/** Tells the client why in an {@code error} message, then closes with the matching code. */
+	private void reject(WebSocketSession session, CloseStatus status, String error) throws IOException {
+		Map<String, Object> message = new LinkedHashMap<>();
+		message.put("type", "error");
+		message.put("code", status.getCode());
+		message.put("error", error);
+		message.put("message", status.getReason());
+		send(session, message);
+		Thread.ofVirtual().name("ws-reject-" + session.getId()).start(() -> {
+			try {
+				Thread.sleep(REJECT_CLOSE_DELAY);
+				session.close(status);
+			} catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			} catch (IOException | RuntimeException ex) {
+				log.debug("Could not close rejected socket {}: {}", session.getId(), ex.toString());
+			}
+		});
 	}
 
 	/** Adds the server timestamp every message carries, then sends. */

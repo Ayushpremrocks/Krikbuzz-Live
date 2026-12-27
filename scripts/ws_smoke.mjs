@@ -47,10 +47,16 @@ function probe(i) {
   })
 }
 
+// A rejected socket must explain itself in an `error` message, then close with the same code.
 async function closeCode(query) {
   return new Promise((resolve) => {
     const ws = new WebSocket(`${wsBase}/ws${query}`)
-    ws.onclose = (event) => resolve(event.code)
+    let errorCode = null
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data)
+      if (msg.type === 'error') errorCode = msg.code
+    }
+    ws.onclose = (event) => resolve(errorCode === event.code ? event.code : `${event.code} (error message: ${errorCode})`)
   })
 }
 

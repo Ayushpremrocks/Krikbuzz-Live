@@ -130,6 +130,8 @@ There are no gaps, duplicates or reordering between replay and live (see `docs/D
 
 If `since` is ahead of the server (`since > latestSeq`), the connection simply goes live. `latestSeq` in `hello` lets the client notice.
 
+When the server rejects a connection (4400 or 4404), it first sends `{"type":"error","code":4404,"error":"not_found","message":"...","ts":...}` (`error` is `bad_request` for 4400), then closes with that code about 200 ms later. Some proxies drop a close frame sent during the upgrade, so the message is the reliable signal.
+
 | Close code | Meaning |
 |---|---|
 | 4400 | `since` is not a non-negative integer, or `matchId` is missing |

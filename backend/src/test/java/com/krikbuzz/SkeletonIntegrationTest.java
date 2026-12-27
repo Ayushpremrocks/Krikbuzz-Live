@@ -112,18 +112,29 @@ class SkeletonIntegrationTest {
 	}
 
 	@Test
-	void websocketClosesWith4404ForUnknownMatch() throws Exception {
+	void websocketExplainsThenClosesWith4404ForUnknownMatch() throws Exception {
 		try (WsTestClient client = WsTestClient.connect(ws("?matchId=nope"))) {
+			assertRejection(client.next(WAIT), 4404, "not_found");
 			assertThat(client.awaitClose(WAIT).code()).isEqualTo(4404);
 		}
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = { "", "?since=5", "?matchId=demo&since=-1", "?matchId=demo&since=abc", "?matchId=demo&since=1.5" })
-	void websocketClosesWith4400ForBadQuery(String query) throws Exception {
+	void websocketExplainsThenClosesWith4400ForBadQuery(String query) throws Exception {
 		try (WsTestClient client = WsTestClient.connect(ws(query))) {
+			assertRejection(client.next(WAIT), 4400, "bad_request");
 			assertThat(client.awaitClose(WAIT).code()).isEqualTo(4400);
 		}
+	}
+
+	private static void assertRejection(JsonNode msg, int code, String error) {
+		assertThat(msg.path("type").asString()).isEqualTo("error");
+		assertThat(msg.path("code").asInt()).isEqualTo(code);
+		assertThat(msg.path("error").asString()).isEqualTo(error);
+		assertThat(msg.path("message").asString()).isNotBlank();
+		assertThat(msg.path("ts").isIntegralNumber()).isTrue();
+		assertThat(msg.has("seq")).isFalse();
 	}
 
 }
