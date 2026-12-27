@@ -4,9 +4,6 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.List;
 import java.util.Random;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.random.RandomGenerator;
 
 import org.slf4j.Logger;
@@ -19,6 +16,11 @@ import org.springframework.stereotype.Component;
  * Bowls the demo match forever, one ball per interval, on whichever instance holds the lease.
  * Standbys retry the lease; a new holder resumes from the database (state is rebuilt by
  * replaying the edition's balls). Each edition gets a fresh random source.
+ * <p>
+ * The lease always expires at <em>next ball due + grace</em>: the holder extends it just before
+ * each write (so the write is guarded) and again after it (to the exact deadline). If the holder
+ * dies at any moment, a standby owns the match by {@code due + grace + retry} and bowls at once,
+ * so the gap between balls stays under interval + grace + retry + takeover time (measured 2.8 s).
  */
 @Component
 public class Simulator implements SmartLifecycle {
@@ -39,7 +41,6 @@ public class Simulator implements SmartLifecycle {
 	private volatile boolean running;
 	private volatile boolean holding;
 	private Thread loop;
-	private ScheduledExecutorService renewer;
 
 	// Owned by the loop thread.
 	private MatchState state;
@@ -47,6 +48,8 @@ public class Simulator implements SmartLifecycle {
 	private long lastSeq;
 	private long lastBallAt;
 	private boolean needsLoad = true;
+	/** False after a failed write, which may have advanced {@code state} without committing. */
+	private boolean stateValid;
 	private RandomGenerator rng;
 
 	public Simulator(SimProperties props, SimulatorLease lease, MatchRepository repo, BallWriter writer,
@@ -67,7 +70,7 @@ public class Simulator implements SmartLifecycle {
 
 	/** Asks whichever instance holds the lease to end the edition on its next tick. */
 	public void requestRestart() {
-		redis.opsForValue().set(restartKey(MATCH), "1", props.leaseTtl().multipliedBy(10));
+		redis.opsForValue().set(restartKey(MATCH), "1", props.ballInterval().multipliedBy(10));
 	}
 
 	public boolean isHolding() {
@@ -81,24 +84,33 @@ public class Simulator implements SmartLifecycle {
 			return;
 		}
 		running = true;
-		renewer = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("sim-lease").factory());
-		long renewMs = props.leaseRenew().toMillis();
-		renewer.scheduleAtFixedRate(this::renew, renewMs, renewMs, TimeUnit.MILLISECONDS);
 		loop = Thread.ofVirtual().name("simulator").start(this::run);
 	}
 
-	private void renew() {
-		if (holding && !lease.renew(MATCH)) {
-			holding = false;
-			log.warn("Lost the simulator lease");
+	/** Extends the lease to expire at {@code deadline} (epoch ms); false if it was lost. */
+	private boolean holdUntil(long deadline) {
+		long ttl = Math.max(props.leaseGrace().toMillis(), deadline - clock.millis());
+		if (lease.extend(MATCH, ttl)) {
+			return true;
 		}
+		holding = false;
+		log.warn("Lost the simulator lease");
+		return false;
+	}
+
+	private long interval() {
+		return props.ballInterval().toMillis();
+	}
+
+	private long grace() {
+		return props.leaseGrace().toMillis();
 	}
 
 	private void run() {
 		while (running) {
 			try {
 				if (!holding) {
-					if (lease.tryAcquire(MATCH)) {
+					if (lease.tryAcquire(MATCH, interval() + grace())) {
 						holding = true;
 						needsLoad = true;
 						log.info("Acquired the simulator lease as {}", lease.owner());
@@ -110,8 +122,11 @@ public class Simulator implements SmartLifecycle {
 				}
 				if (needsLoad) {
 					load();
+					if (!holdUntil(lastBallAt + interval() + grace())) {
+						continue;
+					}
 				}
-				long wait = lastBallAt + props.ballInterval().toMillis() - clock.millis();
+				long wait = lastBallAt + interval() - clock.millis();
 				if (wait > 0) {
 					Thread.sleep(Math.min(wait, 100));
 					continue;
@@ -127,10 +142,12 @@ public class Simulator implements SmartLifecycle {
 			catch (BallWriter.StaleWriterException ex) {
 				log.warn("{}; reloading from the database", ex.getMessage());
 				needsLoad = true;
+				stateValid = false;
 			}
 			catch (RuntimeException ex) {
 				log.error("Simulator tick failed; reloading from the database", ex);
 				needsLoad = true;
+				stateValid = false;
 				sleepQuietly(500);
 			}
 		}
@@ -139,6 +156,10 @@ public class Simulator implements SmartLifecycle {
 	/** Resumes from the database: the edition's balls rebuild the exact state. */
 	private void load() {
 		MatchRepository.MatchRow row = repo.match(MATCH).orElseThrow();
+		if (stateValid && row.lastSeq() == lastSeq && row.currentEdition() == edition) {
+			needsLoad = false; // re-acquired with nothing written in between: our state is current
+			return;
+		}
 		lastSeq = row.lastSeq();
 		edition = row.currentEdition();
 		state = null;
@@ -156,10 +177,15 @@ public class Simulator implements SmartLifecycle {
 		}
 		rng = props.seed() != null ? new Random(props.seed() + edition) : new SecureRandom();
 		needsLoad = false;
+		stateValid = true;
 		log.info("Simulator resumed at seq {} (edition {})", lastSeq, edition);
 	}
 
 	private void tick() {
+		// Guard the write: a holder that lost the lease must not even try (fencing is the backstop).
+		if (!holdUntil(clock.millis() + interval() + grace())) {
+			return;
+		}
 		if (Boolean.TRUE.equals(redis.delete(restartKey(MATCH))) && state != null && !state.isComplete()) {
 			publisher.publish(MATCH, writer.abandon(MATCH, state, lastSeq));
 			log.info("Edition {} abandoned by an admin", edition);
@@ -180,6 +206,8 @@ public class Simulator implements SmartLifecycle {
 		lastBallAt = written.ball().createdAt();
 		written.messages().forEach(m -> publisher.publish(MATCH, m));
 		commentator.commentOn(MATCH, written.ball());
+		// After fan-out, pin the expiry to this ball's schedule exactly.
+		holdUntil(lastBallAt + interval() + grace());
 	}
 
 	private static void sleepQuietly(long ms) {
@@ -188,6 +216,24 @@ public class Simulator implements SmartLifecycle {
 		}
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
+		}
+	}
+
+	/**
+	 * Stops bowling without releasing the lease, as a crash would. Only the failover test calls
+	 * this; a real crash needs no code path.
+	 */
+	public void haltWithoutRelease() {
+		running = false;
+		holding = false;
+		if (loop != null) {
+			loop.interrupt();
+			try {
+				loop.join(2000);
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
 		}
 	}
 
@@ -202,9 +248,6 @@ public class Simulator implements SmartLifecycle {
 			catch (InterruptedException ex) {
 				Thread.currentThread().interrupt();
 			}
-		}
-		if (renewer != null) {
-			renewer.shutdownNow();
 		}
 		if (holding) {
 			holding = false;

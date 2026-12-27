@@ -23,6 +23,7 @@ import com.krikbuzz.match.BallWriter;
 import com.krikbuzz.match.MatchEngine;
 import com.krikbuzz.match.MatchRepository;
 import com.krikbuzz.match.MatchState;
+import com.krikbuzz.match.Simulator;
 import com.krikbuzz.match.SimulatorLease;
 import com.krikbuzz.support.AppCluster;
 import com.krikbuzz.support.WsTestClient;
@@ -207,6 +208,41 @@ class RealtimeIntegrationTest {
 					maxGap = Math.max(maxGap, times.get(i) - times.get(i - 1));
 				}
 				assertThat(maxGap).isLessThan(AppCluster.BALL_INTERVAL_MS + AppCluster.LEASE_RETRY_MS + 400);
+			}
+		}
+	}
+
+	@Test
+	void aCrashedLeaseHolderIsReplacedWithinOneBallIntervalPlusGrace() throws Exception {
+		try (AppCluster cluster = new AppCluster()) {
+			AppCluster.Instance app1 = cluster.start("app1", true);
+			AppCluster.Instance app2 = cluster.start("app2", true);
+			awaitSeq(app1, 5);
+			SimulatorLease lease = app1.bean(SimulatorLease.class);
+			AppCluster.Instance holder = "app1".equals(lease.holder("demo")) ? app1 : app2;
+			AppCluster.Instance standby = holder == app1 ? app2 : app1;
+
+			try (WsTestClient ws = WsTestClient.connect(standby.ws("?matchId=demo"))) {
+				ws.nextOfType("caught_up", WAIT);
+				List<JsonNode> all = new ArrayList<>(ws.untilBalls(10, WAIT));
+				// Die right after a ball, keeping the lease: the worst case, nobody releases anything.
+				holder.bean(Simulator.class).haltWithoutRelease();
+				assertThat(lease.holder("demo")).as("a crash leaves the lease behind").isEqualTo(holder.id());
+				all.addAll(ws.untilBalls(20, WAIT));
+
+				List<Long> seqs = ballSeqs(all);
+				assertContiguous(seqs, seqs.get(0));
+				assertThat(lease.holder("demo")).isEqualTo(standby.id());
+				List<Long> times = all.stream().filter(m -> "ball".equals(m.path("type").asString()))
+					.map(m -> m.path("createdAt").asLong()).toList();
+				long maxGap = 0;
+				for (int i = 1; i < times.size(); i++) {
+					maxGap = Math.max(maxGap, times.get(i) - times.get(i - 1));
+				}
+				// The lease expires at due + grace, so the takeover costs grace + retry + resume time,
+				// not a whole lease lifetime. Production: 2500 + 150 + 50 + resume < 3000.
+				assertThat(maxGap).isLessThan(AppCluster.BALL_INTERVAL_MS + AppCluster.LEASE_GRACE_MS
+						+ AppCluster.LEASE_RETRY_MS + 250);
 			}
 		}
 	}

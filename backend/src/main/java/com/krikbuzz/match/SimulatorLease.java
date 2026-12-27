@@ -1,5 +1,6 @@
 package com.krikbuzz.match;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -10,9 +11,12 @@ import com.krikbuzz.common.KrikbuzzProperties;
 
 /**
  * The single-writer lease for a match's simulator, held in Redis as
- * {@code SET key <instanceId> NX PX ttl}. Renew and release only succeed for the current owner
+ * {@code SET key <instanceId> NX PX ttl}. Extend and release only succeed for the current owner
  * (compare-and-set in Lua). The lease keeps a second simulator idle; the DB fencing update is
  * what makes a stale holder's write impossible.
+ * <p>
+ * The simulator ties the expiry to its schedule (next ball due + grace), so a standby takes over
+ * right after a crashed holder misses a ball, instead of a fixed TTL after its last renewal.
  */
 @Component
 public class SimulatorLease {
@@ -31,24 +35,23 @@ public class SimulatorLease {
 
 	private final StringRedisTemplate redis;
 	private final String owner;
-	private final SimProperties props;
 
-	public SimulatorLease(StringRedisTemplate redis, KrikbuzzProperties app, SimProperties props) {
+	public SimulatorLease(StringRedisTemplate redis, KrikbuzzProperties app) {
 		this.redis = redis;
 		this.owner = app.instanceId();
-		this.props = props;
 	}
 
 	static String key(String matchId) {
 		return "krikbuzz:sim:lease:" + matchId;
 	}
 
-	public boolean tryAcquire(String matchId) {
-		return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(matchId), owner, props.leaseTtl()));
+	public boolean tryAcquire(String matchId, long ttlMs) {
+		return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(matchId), owner, Duration.ofMillis(ttlMs)));
 	}
 
-	public boolean renew(String matchId) {
-		Long ok = redis.execute(RENEW, List.of(key(matchId)), owner, Long.toString(props.leaseTtl().toMillis()));
+	/** Sets the lease to expire {@code ttlMs} from now, only if this instance still owns it. */
+	public boolean extend(String matchId, long ttlMs) {
+		Long ok = redis.execute(RENEW, List.of(key(matchId)), owner, Long.toString(Math.max(1, ttlMs)));
 		return ok != null && ok == 1;
 	}
 

@@ -21,8 +21,8 @@ public final class AppCluster implements AutoCloseable {
 
 	/** Fast settings so tests see many balls and quick takeovers. Gaps scale with these. */
 	public static final long BALL_INTERVAL_MS = 150;
-	public static final long LEASE_TTL_MS = 600;
-	public static final long LEASE_RETRY_MS = 75;
+	public static final long LEASE_GRACE_MS = 60;
+	public static final long LEASE_RETRY_MS = 20;
 
 	public record Instance(String id, ConfigurableApplicationContext context, int port) {
 
@@ -62,8 +62,7 @@ public final class AppCluster implements AutoCloseable {
 				"--krikbuzz.instance-id=" + instanceId,
 				"--krikbuzz.sim.enabled=" + simulator,
 				"--krikbuzz.sim.ball-interval=" + BALL_INTERVAL_MS + "ms",
-				"--krikbuzz.sim.lease-ttl=" + LEASE_TTL_MS + "ms",
-				"--krikbuzz.sim.lease-renew=150ms",
+				"--krikbuzz.sim.lease-grace=" + LEASE_GRACE_MS + "ms",
 				"--krikbuzz.sim.lease-retry=" + LEASE_RETRY_MS + "ms",
 				"--krikbuzz.sim.seed=42");
 		int port = Integer.parseInt(ctx.getEnvironment().getProperty("local.server.port"));

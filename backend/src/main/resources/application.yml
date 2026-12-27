@@ -53,10 +53,10 @@ krikbuzz:
     enabled: ${SIM_ENABLED:true}
     ball-interval: ${SIM_BALL_INTERVAL_MS:2500}ms
     retain-editions: ${SIM_RETAIN_EDITIONS:3}
-    # A crashed holder is replaced within ~lease-ttl + lease-retry (< the 3 s max gap).
-    lease-ttl: ${SIM_LEASE_TTL_MS:2000}ms
-    lease-renew: ${SIM_LEASE_RENEW_MS:500}ms
-    lease-retry: ${SIM_LEASE_RETRY_MS:250}ms
+    # The lease expires at (next ball due + grace) unless the holder bowls. After a crash a
+    # standby bowls within ~grace + retry of the due time: worst gap ~2.5 + 0.15 + 0.05 + ~0.15 resume = 2.85 s < 3 s.
+    lease-grace: ${SIM_LEASE_GRACE_MS:150}ms
+    lease-retry: ${SIM_LEASE_RETRY_MS:50}ms
   # On SIGTERM: report not-ready, keep serving this long so Caddy moves traffic away,
   # then shut down gracefully. Must exceed Caddy's health_interval (2s).
   shutdown-drain: ${SHUTDOWN_DRAIN:6s}

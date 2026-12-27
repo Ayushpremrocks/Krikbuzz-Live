@@ -182,7 +182,7 @@ When the server rejects a connection (4400 or 4404), it first sends `{"type":"er
 - A ball is bowled every 2.5 s, and the gap is never more than 3 s, including between overs, innings and editions.
 - `demo` loops forever. Each loop is a new `edition`, with fresh random squads and outcomes.
 - `seq` never resets across editions or restarts.
-- Only one simulator bowls: it holds a Redis lease (`SET NX PX 2000`, renewed every 500 ms; standbys retry every 250 ms). If the holder crashes, a standby takes over within about 2.25 s and resumes from the database, so the gap stays under 3 s. Each ball's transaction is fenced by `UPDATE matches SET last_seq = last_seq + 1 WHERE last_seq = ?`, and `PRIMARY KEY (match_id, seq)` is the final guard.
+- Only one simulator bowls: it holds a Redis lease (`SET NX PX`) that always expires 150 ms after the next ball is due; the holder extends it as it bowls each ball, and standbys retry every 50 ms. If the holder crashes at any moment, a standby resumes from the database and bowls within about 2.8 s of the previous ball, so the gap stays under 3 s. Each ball's transaction is fenced by `UPDATE matches SET last_seq = last_seq + 1 WHERE last_seq = ?`, and `PRIMARY KEY (match_id, seq)` is the final guard.
 - T20 rules: 20 overs, 10 wickets, at most 4 overs per bowler, no bowler bowls two overs in a row.
   - Wides and no-balls are not legal balls. A no-ball gives a free hit.
   - The chase ends as soon as the target is reached.
