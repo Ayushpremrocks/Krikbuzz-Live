@@ -15,10 +15,17 @@ import tools.jackson.databind.node.ObjectNode;
  * Groq's OpenAI-compatible {@code /chat/completions}. With tools, {@code tool_choice: required}
  * asks for a tool call; Groq validates rather than forces it, so an answer without one is a
  * failure here and the caller falls back.
+ * <p>
+ * Reasoning models (gpt-oss) spend completion tokens on reasoning before answering, and those
+ * count toward {@code max_completion_tokens} (measured: 3 to 190 at effort {@code low}). With a
+ * reasoning effort set, the call asks for that effort, omits the reasoning text and adds
+ * {@link #REASONING_HEADROOM} tokens, so the answer's own budget stays what the caller asked.
  */
 @Component
 @Order(2)
 public class GroqProvider implements LlmProvider {
+
+	static final int REASONING_HEADROOM = 512;
 
 	private final LlmProperties.Provider settings;
 	private final JsonMapper json;
@@ -44,9 +51,14 @@ public class GroqProvider implements LlmProvider {
 	}
 
 	ObjectNode body(LlmRequest r) {
+		String effort = settings.thinkingLevel();
+		boolean reasoning = effort != null && !effort.isBlank();
 		ObjectNode body = json.createObjectNode().put("model", settings.model())
-			.put("max_completion_tokens", r.maxTokens())
+			.put("max_completion_tokens", r.maxTokens() + (reasoning ? REASONING_HEADROOM : 0))
 			.put("temperature", r.temperature());
+		if (reasoning) {
+			body.put("reasoning_effort", effort.strip().toLowerCase(java.util.Locale.ROOT)).put("include_reasoning", false);
+		}
 		ArrayNode messages = body.putArray("messages");
 		messages.addObject().put("role", "system").put("content", r.system());
 		messages.addObject().put("role", "user").put("content", r.user());

@@ -27,7 +27,7 @@ public class AiModerator implements LlmModerator {
 	private final LlmClient llm;
 	private final Duration timeout;
 
-	public AiModerator(LlmClient llm, @Value("${krikbuzz.moderation.llm-timeout:800ms}") Duration timeout) {
+	public AiModerator(LlmClient llm, @Value("${krikbuzz.moderation.llm-timeout:2500ms}") Duration timeout) {
 		this.llm = llm;
 		this.timeout = timeout;
 	}

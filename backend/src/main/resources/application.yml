@@ -68,7 +68,9 @@ krikbuzz:
   keepalive-url: ${KEEPALIVE_URL:${RENDER_EXTERNAL_URL:}}
   keepalive-interval: ${KEEPALIVE_INTERVAL:5m}
   moderation:
-    llm-timeout: ${MODERATION_LLM_TIMEOUT:800ms}
+    # Shared by both providers: Gemini gets two thirds (1.67 s), Groq what is left.
+    # Measured: Gemini 0.6-1.7 s, Groq 0.35-0.45 s on a warm connection.
+    llm-timeout: ${MODERATION_LLM_TIMEOUT:2500ms}
   # Gemini first, then Groq, then templates. A blank key skips that provider.
   llm:
     gemini:
@@ -80,15 +82,18 @@ krikbuzz:
       thinking-level: ${GEMINI_THINKING_LEVEL:MINIMAL}
     groq:
       api-key: ${GROQ_API_KEY:}
-      model: ${GROQ_MODEL:llama-3.1-8b-instant}
+      model: ${GROQ_MODEL:openai/gpt-oss-20b}
       base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
-      rpm: ${GROQ_RPM:25}
-      daily-cap: ${GROQ_DAILY_CAP:10000}
+      # Free tier for gpt-oss-20b (x-ratelimit headers): 100 requests a day, 8K tokens a minute.
+      rpm: ${GROQ_RPM:10}
+      daily-cap: ${GROQ_DAILY_CAP:95}
+      # Reasoning models only (gpt-oss): low, medium or high. Blank for a non-reasoning model.
+      thinking-level: ${GROQ_REASONING_EFFORT:low}
     reserved-share: ${LLM_RESERVED_SHARE:0.4}
     breaker-failures: ${LLM_BREAKER_FAILURES:3}
     breaker-open-for: ${LLM_BREAKER_OPEN_FOR:30s}
     commentary-balls: ${COMMENTARY_LLM_BALLS:highlights}
-    commentary-timeout: ${COMMENTARY_LLM_TIMEOUT:2s}
+    commentary-timeout: ${COMMENTARY_LLM_TIMEOUT:3s}
     ask-timeout: ${ASK_LLM_TIMEOUT:3s}
   # Wicket alerts by Web Push. Without VAPID keys the pair is derived from JWT_SECRET.
   push:

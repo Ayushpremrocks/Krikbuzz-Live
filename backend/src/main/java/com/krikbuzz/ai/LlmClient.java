@@ -58,9 +58,15 @@ public class LlmClient {
 
 	public Optional<LlmResponse> call(LlmRequest request) {
 		long deadline = clock.millis() + request.timeout().toMillis();
-		for (Slot s : slots) {
+		for (int i = 0; i < slots.size(); i++) {
+			Slot s = slots.get(i);
 			LlmProvider p = s.provider;
 			long left = deadline - clock.millis();
+			// With a fallback still behind it, a provider gets two thirds of what is left, so a
+			// slow first provider can never use up the whole budget (measured: Gemini 1-2.6 s,
+			// Groq 0.2-0.5 s).
+			boolean fallbackBehind = slots.subList(i + 1, slots.size()).stream().anyMatch(n -> n.provider.configured());
+			long budget = fallbackBehind ? left * 2 / 3 : left;
 			if (!p.configured() || left < 50) {
 				continue;
 			}
@@ -73,7 +79,7 @@ public class LlmClient {
 				continue;
 			}
 			try {
-				LlmResponse res = p.call(request, Duration.ofMillis(left));
+				LlmResponse res = p.call(request, Duration.ofMillis(budget));
 				s.breaker.success();
 				s.ok.incrementAndGet();
 				return Optional.of(res);

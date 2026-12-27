@@ -64,8 +64,12 @@ class ProviderWireTest {
 	}
 
 	LlmProperties props(String thinking) {
+		return props(thinking, "");
+	}
+
+	LlmProperties props(String thinking, String groqEffort) {
 		return new LlmProperties(new LlmProperties.Provider("gem-key", "gemini-test", base(), 10, 100, thinking),
-				new LlmProperties.Provider("groq-key", "groq-test", base(), 10, 100, ""), 0.4, 3,
+				new LlmProperties.Provider("groq-key", "groq-test", base(), 10, 100, groqEffort), 0.4, 3,
 				Duration.ofSeconds(30), "highlights", Duration.ofSeconds(2), Duration.ofSeconds(3));
 	}
 
@@ -143,6 +147,29 @@ class ProviderWireTest {
 		assertThat(body.at("/tools/0/function/name").asString()).isEqualTo("score");
 		assertThat(body.at("/messages/0/role").asString()).isEqualTo("system");
 		assertThat(body.at("/messages/1/content").asString()).isEqualTo("<question>score?</question>");
+	}
+
+	@Test
+	void groqReasoningModelsGetLowEffortHiddenReasoningAndHeadroomForIt() throws Exception {
+		reply = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Four!\"}}]}";
+		new GroqProvider(props("", "LOW"), JSON).call(text(), Duration.ofSeconds(2));
+
+		JsonNode body = JSON.readTree(lastBody.get());
+		assertThat(body.path("reasoning_effort").asString()).isEqualTo("low");
+		assertThat(body.path("include_reasoning").asBoolean(true)).isFalse();
+		// The caller's 60-token answer budget survives reasoning (which counts toward the limit).
+		assertThat(body.path("max_completion_tokens").asInt()).isEqualTo(60 + GroqProvider.REASONING_HEADROOM);
+	}
+
+	@Test
+	void groqWithoutAReasoningEffortSendsNoReasoningFields() throws Exception {
+		reply = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Four!\"}}]}";
+		new GroqProvider(props(""), JSON).call(text(), Duration.ofSeconds(2));
+
+		JsonNode body = JSON.readTree(lastBody.get());
+		assertThat(body.has("reasoning_effort")).isFalse();
+		assertThat(body.has("include_reasoning")).isFalse();
+		assertThat(body.path("max_completion_tokens").asInt()).isEqualTo(60);
 	}
 
 	@Test

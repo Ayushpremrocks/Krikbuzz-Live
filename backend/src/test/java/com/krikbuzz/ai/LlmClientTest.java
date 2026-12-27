@@ -147,21 +147,26 @@ class LlmClientTest {
 	}
 
 	@Test
-	void eachProviderGetsOnlyWhatIsLeftOfTheTotalTimeout() {
-		gemini.fail = new LlmException("slow then failed");
-		clock.advance(0);
+	void aProviderWithAFallbackBehindItGetsTwoThirdsOfTheBudgetSoTheFallbackStillHasTime() {
 		Fake slowGemini = new Fake("gemini") {
 			@Override
 			public LlmResponse call(LlmRequest request, Duration timeout) throws Exception {
 				timeouts.add(timeout);
-				clock.advance(1_500);
+				clock.advance(timeout.toMillis()); // times out at exactly its budget
 				throw new LlmException("timeout");
 			}
 		};
 		LlmClient c = new LlmClient(List.of(slowGemini, groq), quota, PROPS, clock);
 		assertThat(c.call(req(LlmRequest.Purpose.ASK))).get().extracting(LlmResponse::provider).isEqualTo("groq");
-		assertThat(slowGemini.timeouts.getFirst()).isEqualTo(Duration.ofSeconds(2));
-		assertThat(groq.timeouts.getFirst()).isEqualTo(Duration.ofMillis(500));
+		assertThat(slowGemini.timeouts.getFirst()).isEqualTo(Duration.ofMillis(1333));
+		assertThat(groq.timeouts.getFirst()).isEqualTo(Duration.ofMillis(667));
+	}
+
+	@Test
+	void theLastConfiguredProviderGetsAllThatIsLeft() {
+		groq.configured = false;
+		client.call(req(LlmRequest.Purpose.ASK));
+		assertThat(gemini.timeouts.getFirst()).isEqualTo(Duration.ofSeconds(2));
 	}
 
 	@Test

@@ -34,7 +34,7 @@ public class ModerationService {
 	private final Duration timeout;
 
 	public ModerationService(LocalModerationFilter local, ObjectProvider<LlmModerator> llm,
-			@Value("${krikbuzz.moderation.llm-timeout:800ms}") Duration timeout) {
+			@Value("${krikbuzz.moderation.llm-timeout:2500ms}") Duration timeout) {
 		this.local = local;
 		this.llm = llm;
 		this.timeout = timeout;

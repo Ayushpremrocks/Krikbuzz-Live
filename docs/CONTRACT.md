@@ -115,7 +115,7 @@ If every check passes, the message is saved and published.
 - **Moderation:**
   - The local filter normalises the text first: case, look-alike letters, leetspeak inside words, separators (`f.u.c.k`), repeated letters and Devanagari nukta.
   - It then matches English, Hindi and Hinglish word lists, masked spellings (`ch*tiya`), insults aimed at a person (`you idiot`, `tu pagal`), threats and set phrases.
-  - If the local filter passes the text, the LLM classifier (Phase 6, through `LlmClient`) gets 800 ms. A timeout or error lets the local verdict stand.
+  - If the local filter passes the text, the LLM classifier (Phase 6, through `LlmClient`) gets 2.5 s in all. A provider with a fallback behind it gets two thirds of what is left, so Gemini gets 1.67 s and Groq the rest. A timeout or error lets the local verdict stand.
   - A blocked message is neither saved nor published. The error body is `{"error":"moderation_blocked","message":...}`.
 - The saved message is published to every instance and reaches each socket as `{type:"chat",id,user,text,createdAt,ts}`. A chat message carries no `seq`.
 
@@ -256,7 +256,7 @@ When the server rejects a connection (4400 or 4404), it first sends `{"type":"er
 
 ## Data retention
 
-- **Commentary:** every ball gets exactly one line, written after the ball is published, so it never delays a ball. While any fan is connected to any instance, highlight balls (wickets, boundaries, extras, free hits, an over's last ball; `COMMENTARY_LLM_BALLS=all` for every ball) ask the model first, with a 2 s timeout. The model sees only that delivery's facts. Its line is rejected, and the template used instead, if it names a player or team not in the ball, uses a number other than the ball's runs, claims a wicket or boundary that did not happen, or is not one plain line of at most 140 characters.
+- **Commentary:** every ball gets exactly one line, written after the ball is published, so it never delays a ball. While any fan is connected to any instance, highlight balls (wickets, boundaries, extras, free hits, an over's last ball; `COMMENTARY_LLM_BALLS=all` for every ball) ask the model first, with a 3 s timeout. The model sees only that delivery's facts. Its line is rejected, and the template used instead, if it names a player or team not in the ball, uses a number other than the ball's runs, claims a wicket or boundary that did not happen, or is not one plain line of at most 140 characters.
 - **LLM budget:** each provider has a shared per-minute and per-day quota in Redis. Ask and moderation may use all of it; commentary only the unreserved 60%. Three failures in a row open a provider's circuit breaker for 30 s.
 - Balls (with their commentary) and chat are kept for the **latest 3 editions**. Older editions are pruned when a new edition starts.
 - Users and predictions are kept, because the leaderboard needs them.
