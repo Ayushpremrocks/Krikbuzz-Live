@@ -50,6 +50,7 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers(HttpMethod.POST, "/api/matches/*/simulate").hasRole("ADMIN")
 				.requestMatchers(HttpMethod.POST, "/api/matches/*/predictions", "/api/matches/*/chat").authenticated()
+				.requestMatchers(HttpMethod.GET, "/api/matches/*/predictions").authenticated()
 				.requestMatchers("/api/me").authenticated()
 				.anyRequest().permitAll())
 			.oauth2ResourceServer(rs -> rs

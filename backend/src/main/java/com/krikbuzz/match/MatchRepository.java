@@ -26,14 +26,21 @@ public class MatchRepository {
 		this.json = json;
 	}
 
-	public record MatchRow(String id, String title, int currentEdition, long lastSeq) {
+	/** {@code finished}: the current edition has a result (including an admin abandon). */
+	/** Advisory lock namespace for match write ordering. */
+	public static final int LOCK_SPACE = 4242;
+
+	public record MatchRow(String id, String title, int currentEdition, long lastSeq, boolean finished) {
 	}
 
 	public record StoredBall(long seq, String payload, String commentary, String commentarySource) {
 	}
 
 	public Optional<MatchRow> match(String matchId) {
-		return jdbc.sql("SELECT id, title, current_edition, last_seq FROM matches WHERE id = :id")
+		return jdbc.sql("""
+				SELECT m.id, m.title, m.current_edition, m.last_seq, coalesce(e.finished_at IS NOT NULL, false) AS finished
+				FROM matches m LEFT JOIN editions e ON e.match_id = m.id AND e.edition = m.current_edition
+				WHERE m.id = :id""")
 			.param("id", matchId)
 			.query(MatchRow.class)
 			.optional();
@@ -68,6 +75,23 @@ public class MatchRepository {
 			.param("first", setup.homeBatsFirst() ? "home" : "away")
 			.param("at", utc(startedAt))
 			.update();
+	}
+
+	/**
+	 * The fair queue in front of the {@code matches} row lock. Row locks let new FOR SHARE readers
+	 * keep slipping in ahead of a waiting writer, so a steady stream of predictions could hold a
+	 * ball back indefinitely (measured: 135 ms behind a 200 ms burst). Advisory locks go through
+	 * the lock manager, which queues a new shared request behind a waiting exclusive one: the
+	 * ball only waits for predictions already in flight. Held until the transaction ends.
+	 */
+	public void enterWriteQueue(String matchId) {
+		jdbc.sql("SELECT pg_advisory_xact_lock(:space, hashtext(:id))").param("space", LOCK_SPACE).param("id", matchId)
+			.query((rs, n) -> 1).single();
+	}
+
+	/** Takes the match's row lock (as a ball transaction's fencing update does). */
+	public void lockMatch(String matchId) {
+		jdbc.sql("SELECT id FROM matches WHERE id = :id FOR UPDATE").param("id", matchId).query(String.class).single();
 	}
 
 	public void finishEdition(String matchId, int edition, String result, Instant finishedAt) {

@@ -42,7 +42,7 @@ class MatchHubTest {
 
 	@BeforeEach
 	void startHub() throws Exception {
-		when(repo.match("demo")).thenReturn(Optional.of(new MatchRepository.MatchRow("demo", "Demo", 1, 0)));
+		when(repo.match("demo")).thenReturn(Optional.of(new MatchRepository.MatchRow("demo", "Demo", 1, 0, false)));
 		when(repo.lastSeq("demo")).thenReturn(0L);
 		hub = new MatchHub(repo, JSON, Clock.systemUTC(), new KrikbuzzProperties("test"));
 		hub.start();

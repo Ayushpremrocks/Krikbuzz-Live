@@ -12,6 +12,8 @@ import org.springframework.context.SmartLifecycle;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import com.krikbuzz.prediction.LeaderboardService;
+
 /**
  * Bowls the demo match forever, one ball per interval, on whichever instance holds the lease.
  * Standbys retry the lease; a new holder resumes from the database (state is rebuilt by
@@ -35,6 +37,7 @@ public class Simulator implements SmartLifecycle {
 	private final BallWriter writer;
 	private final MatchPublisher publisher;
 	private final Commentator commentator;
+	private final LeaderboardService leaderboard;
 	private final StringRedisTemplate redis;
 	private final Clock clock;
 
@@ -53,7 +56,9 @@ public class Simulator implements SmartLifecycle {
 	private RandomGenerator rng;
 
 	public Simulator(SimProperties props, SimulatorLease lease, MatchRepository repo, BallWriter writer,
-			MatchPublisher publisher, Commentator commentator, StringRedisTemplate redis, Clock clock) {
+			MatchPublisher publisher, Commentator commentator, LeaderboardService leaderboard, StringRedisTemplate redis,
+			Clock clock) {
+		this.leaderboard = leaderboard;
 		this.props = props;
 		this.lease = lease;
 		this.repo = repo;
@@ -187,7 +192,7 @@ public class Simulator implements SmartLifecycle {
 			return;
 		}
 		if (Boolean.TRUE.equals(redis.delete(restartKey(MATCH))) && state != null && !state.isComplete()) {
-			publisher.publish(MATCH, writer.abandon(MATCH, state, lastSeq));
+			writer.abandon(MATCH, state, lastSeq).forEach(m -> publisher.publish(MATCH, m));
 			log.info("Edition {} abandoned by an admin", edition);
 		}
 		boolean newEdition = state == null || state.isComplete();
@@ -206,6 +211,9 @@ public class Simulator implements SmartLifecycle {
 		lastBallAt = written.ball().createdAt();
 		written.messages().forEach(m -> publisher.publish(MATCH, m));
 		commentator.commentOn(MATCH, written.ball());
+		if (written.leaderboardChanged()) {
+			leaderboard.publishAsync(MATCH);
+		}
 		// After fan-out, pin the expiry to this ball's schedule exactly.
 		holdUntil(lastBallAt + interval() + grace());
 	}

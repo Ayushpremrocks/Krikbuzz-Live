@@ -8,6 +8,10 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.krikbuzz.prediction.Bucket;
+import com.krikbuzz.prediction.PredictionRepository;
+import com.krikbuzz.prediction.PredictionWindow;
+
 /**
  * Writes one ball in one transaction:
  * <ol>
@@ -15,9 +19,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <li>on a new edition: insert it and prune ball data older than the retained editions</li>
  * <li>insert the ball (PK(match_id, seq) is the final guard)</li>
  * <li>on the over's first delivery: insert the over row (the prediction lock)</li>
- * <li>when the over or innings closes: record the over's runs</li>
+ * <li>when the over or innings closes: record the over's runs and score its pending predictions</li>
+ * <li>when an innings ends: close it to new predictions and void what is pending for it (only overs
+ * that never started are left)</li>
  * <li>when the edition ends: record the result</li>
  * </ol>
+ * Prediction transactions read the {@code matches} row FOR SHARE, so they wait for this one and
+ * then see the over's row: a prediction can never slip in after the first delivery. Both sides
+ * first queue on an advisory lock so a stream of predictions cannot starve the ball.
  * The caller publishes the returned messages only after this commits.
  */
 @Component
@@ -30,17 +39,24 @@ public class BallWriter {
 		}
 	}
 
-	/** What was committed, and the messages to publish for it, in order. */
-	public record Written(Ball ball, List<String> messages) {
+	/**
+	 * What was committed, and the messages to publish for it, in order.
+	 *
+	 * @param leaderboardChanged predictions were scored, so the leaderboard should be re-sent
+	 */
+	public record Written(Ball ball, List<String> messages, boolean leaderboardChanged) {
 	}
 
 	private final MatchRepository repo;
+	private final PredictionRepository predictions;
 	private final BallMessages messages;
 	private final TransactionTemplate tx;
 	private final Clock clock;
 
-	public BallWriter(MatchRepository repo, BallMessages messages, TransactionTemplate tx, Clock clock) {
+	public BallWriter(MatchRepository repo, PredictionRepository predictions, BallMessages messages,
+			TransactionTemplate tx, Clock clock) {
 		this.repo = repo;
+		this.predictions = predictions;
 		this.messages = messages;
 		this.tx = tx;
 		this.clock = clock;
@@ -55,6 +71,7 @@ public class BallWriter {
 			int retainEditions) {
 		return tx.execute(status -> {
 			int edition = state.setup().edition();
+			repo.enterWriteQueue(matchId);
 			if (!repo.advanceSeq(matchId, expectedSeq, edition)) {
 				throw new StaleWriterException(expectedSeq);
 			}
@@ -70,38 +87,68 @@ public class BallWriter {
 			String payload = messages.ball(matchId, ball, state);
 			repo.insertBall(matchId, ball, payload);
 
-			if (overStarts) {
-				repo.startOver(matchId, edition, ball.innings(), ball.over(), ball.seq());
-			}
-			Integer overRuns = state.innings(ball.innings()).overRuns.get(ball.over());
-			if (overRuns != null) {
-				repo.completeOver(matchId, edition, ball.innings(), ball.over(), overRuns);
-			}
-
 			List<String> out = new ArrayList<>();
 			if (newEdition) {
 				out.add(messages.editionStart(ball.seq(), state.setup()));
 			}
 			out.add(payload);
-			if (inningsBefore == 1 && (state.current().number == 2 || state.isComplete())) {
+
+			if (overStarts) {
+				repo.startOver(matchId, edition, ball.innings(), ball.over(), ball.seq()); // the lock
+				out.add(messages.predictionWindow(ball.seq(), edition, ball.innings(), ball.over(), "locked"));
+			}
+			boolean scored = false;
+			Integer overRuns = state.innings(ball.innings()).overRuns.get(ball.over());
+			if (overRuns != null) {
+				repo.completeOver(matchId, edition, ball.innings(), ball.over(), overRuns);
+				scored = predictions.scoreOver(matchId, edition, ball.innings(), ball.over(), overRuns, now) > 0;
+				out.add(messages.predictionScored(ball.seq(), edition, ball.innings(), ball.over(), overRuns,
+						Bucket.of(overRuns).wire()));
+			}
+
+			boolean firstInningsEnded = inningsBefore == 1 && (state.current().number == 2 || state.isComplete());
+			if (firstInningsEnded) {
+				predictions.closeInnings(matchId, edition, 1);
+				predictions.voidPending(matchId, edition, 1, now);
 				out.add(messages.inningsEnd(ball.seq(), state, 1));
 			}
 			if (state.isComplete()) {
 				if (ball.innings() == 2) {
 					out.add(messages.inningsEnd(ball.seq(), state, 2));
 				}
+				predictions.closeInnings(matchId, edition, 2);
+				predictions.voidPending(matchId, edition, null, now);
 				repo.finishEdition(matchId, edition, state.result(), now);
 				out.add(messages.result(ball.seq(), state));
 			}
-			return new Written(ball, out);
+			if (overStarts || firstInningsEnded || state.isComplete()) {
+				PredictionWindow next = PredictionWindow.next(edition, state);
+				out.add(messages.predictionWindow(ball.seq(), next.edition(), next.innings(), next.over(), "open"));
+			}
+			return new Written(ball, out, scored);
 		});
 	}
 
-	/** Admin restart: ends the edition now as abandoned. */
-	public String abandon(String matchId, MatchState state, long lastSeq) {
-		state.abandon();
-		repo.finishEdition(matchId, state.setup().edition(), state.result(), clock.instant());
-		return messages.result(lastSeq, state);
+	/**
+	 * Admin restart: ends the edition now as abandoned. Holds the {@code matches} row so no
+	 * prediction lands mid-way, and voids everything still pending, the over in progress included.
+	 *
+	 * @return the messages to publish
+	 */
+	public List<String> abandon(String matchId, MatchState state, long lastSeq) {
+		return tx.execute(status -> {
+			repo.enterWriteQueue(matchId);
+			repo.lockMatch(matchId);
+			Instant now = clock.instant();
+			int edition = state.setup().edition();
+			state.abandon();
+			repo.finishEdition(matchId, edition, state.result(), now);
+			predictions.closeInnings(matchId, edition, 2);
+			predictions.voidPending(matchId, edition, null, now);
+			PredictionWindow next = PredictionWindow.next(edition, state);
+			return List.of(messages.result(lastSeq, state),
+					messages.predictionWindow(lastSeq, next.edition(), next.innings(), next.over(), "open"));
+		});
 	}
 
 }

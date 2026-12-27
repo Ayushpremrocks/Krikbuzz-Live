@@ -37,7 +37,8 @@ public class MatchQueryService {
 		MatchRepository.MatchRow row = repo.match(matchId).orElseThrow();
 		Snapshot current = cached;
 		if (current != null && current.match().lastSeq() == row.lastSeq()
-				&& current.match().currentEdition() == row.currentEdition()) {
+				&& current.match().currentEdition() == row.currentEdition()
+				&& current.match().finished() == row.finished()) {
 			return Optional.of(current);
 		}
 		MatchState state = null;

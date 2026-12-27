@@ -97,6 +97,18 @@ public class BallMessages {
 		return json.writeValueAsString(n);
 	}
 
+	/** {@code status} is {@code open} (fans may predict it) or {@code locked} (its first ball is bowled). */
+	public String predictionWindow(long ballSeq, int edition, int innings, int over, String status) {
+		return json.writeValueAsString(json.createObjectNode().put("type", "prediction_window").put("edition", edition)
+			.put("innings", innings).put("over", over).put("status", status).put("ballSeq", ballSeq));
+	}
+
+	/** {@code bucket} is the bucket the over actually fell in. */
+	public String predictionScored(long ballSeq, int edition, int innings, int over, int runs, String bucket) {
+		return json.writeValueAsString(json.createObjectNode().put("type", "prediction_scored").put("edition", edition)
+			.put("innings", innings).put("over", over).put("runs", runs).put("bucket", bucket).put("ballSeq", ballSeq));
+	}
+
 	public String result(long ballSeq, MatchState state) {
 		return json.writeValueAsString(json.createObjectNode().put("type", "match_event").put("kind", "result")
 			.put("edition", state.setup().edition()).put("result", state.result()).put("ballSeq", ballSeq));
