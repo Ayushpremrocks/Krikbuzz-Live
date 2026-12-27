@@ -61,7 +61,7 @@ Public. Returns `{"balls":[ ... ]}`: every retained ball with `seq > since`, in 
 - If `since` is omitted, it is treated as `0`, so the response holds every retained ball.
 - Retention is the latest 3 editions. If `since` is older than that, the response starts at the oldest retained ball.
 - 400 if `since` is not a non-negative integer. 404 for an unknown match.
-- Each ball object has exactly the shape of the WebSocket `ball` message (below), plus `commentary` (string or null).
+- Each ball object has exactly the shape of the WebSocket `ball` message (below), plus `commentary` (string or null) and `commentarySource` (`gemini`, `groq`, `template` or null).
 
 ### `POST /api/matches/:id/predictions`
 Needs a token, otherwise 401. Body: `{innings, over, bucket}`.
