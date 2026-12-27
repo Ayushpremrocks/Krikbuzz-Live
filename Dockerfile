@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Single-service image for Render's free plan: the React build is packaged inside the Spring Boot
 # jar, so one service serves the app, /api and /ws on the same origin (Render terminates TLS).
-# Build context is the repository root (see render.yaml).
+# Build context is the repository root. Render uses this file by default (and via render.yaml).
 
 # ---- Web: build the React app ----
 FROM node:24-alpine AS web

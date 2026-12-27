@@ -25,7 +25,7 @@ Commands are added as each phase lands. Keep this list current.
 | WebSocket smoke test (both instances, close codes) | `node scripts/ws_smoke.mjs http://localhost` |
 | Contract test | `BASE_URL=https://<host> scripts/contract_test.sh` |
 | Rolling deploy (on the server, in `~/krikbuzz`) | `API_IMAGE=... WEB_IMAGE=... ./rolling_deploy.sh` (CI runs this on every push to `main` once `DEPLOY_ENABLED=true`) |
-| Render image (free single-service deploy) | `docker build -f deploy/render/Dockerfile -t krikbuzz-render .` (Render builds it from `render.yaml` after CI passes) |
+| Render image (free single-service deploy) | `docker build -t krikbuzz-render .` (Render builds it from `render.yaml` after CI passes) |
 | Lint the CI workflow | `MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -w "$PWD"):/repo" -w /repo rhysd/actionlint:latest` |
 
 ## Deployment notes
