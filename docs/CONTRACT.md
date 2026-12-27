@@ -130,7 +130,7 @@ There are no gaps, duplicates or reordering between replay and live (see `docs/D
 
 If `since` is ahead of the server (`since > latestSeq`), the connection simply goes live. `latestSeq` in `hello` lets the client notice.
 
-When the server rejects a connection (4400 or 4404), it first sends `{"type":"error","code":4404,"error":"not_found","message":"...","ts":...}` (`error` is `bad_request` for 4400), then closes with that code about 200 ms later. Some proxies drop a close frame sent during the upgrade, so the message is the reliable signal.
+When the server rejects a connection (4400 or 4404), it first sends `{"type":"error","code":4404,"error":"not_found","message":"...","ts":...}` (`error` is `bad_request` for 4400), then closes with that code about 200 ms later. Some proxies (Render's edge) drop close frames sent by the server, so the message is the authoritative signal: on `error`, clients should close the socket themselves. Server-initiated 1012/1013 closes get the same treatment in Phase 3.
 
 | Close code | Meaning |
 |---|---|
