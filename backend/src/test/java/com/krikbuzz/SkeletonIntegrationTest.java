@@ -85,13 +85,21 @@ class SkeletonIntegrationTest {
 			assertThat(hello.path("instance").asString()).isEqualTo("test-instance");
 			assertThat(hello.path("ts").asLong()).isBetween(before, System.currentTimeMillis());
 			assertThat(hello.has("seq")).as("only ball messages carry seq").isFalse();
+			assertThat(hello.path("latestSeq").isIntegralNumber()).isTrue();
+
+			// Contract step 3: caught_up follows even when there was nothing to replay.
+			JsonNode caughtUp = client.next(WAIT);
+			assertThat(caughtUp.path("type").asString()).isEqualTo("caught_up");
+			assertThat(caughtUp.path("lastSeq").asLong()).isEqualTo(hello.path("latestSeq").asLong());
+			assertThat(caughtUp.has("seq")).isFalse();
 		}
 	}
 
 	@Test
 	void websocketAnswersPingWithPong() throws Exception {
 		try (WsTestClient client = WsTestClient.connect(ws("?matchId=demo"))) {
-			client.next(WAIT); // hello
+			assertThat(client.next(WAIT).path("type").asString()).isEqualTo("hello");
+			assertThat(client.next(WAIT).path("type").asString()).isEqualTo("caught_up");
 			client.sendJson("{\"type\":\"ping\"}");
 
 			JsonNode pong = client.next(WAIT);
@@ -103,7 +111,8 @@ class SkeletonIntegrationTest {
 	@Test
 	void websocketIgnoresMessagesThatAreNotJson() throws Exception {
 		try (WsTestClient client = WsTestClient.connect(ws("?matchId=demo"))) {
-			client.next(WAIT); // hello
+			assertThat(client.next(WAIT).path("type").asString()).isEqualTo("hello");
+			assertThat(client.next(WAIT).path("type").asString()).isEqualTo("caught_up");
 			client.sendJson("not json at all");
 			client.sendJson("{\"type\":\"ping\"}");
 

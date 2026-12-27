@@ -50,6 +50,40 @@ public final class WsTestClient implements AutoCloseable {
 		return node;
 	}
 
+	/** Skips messages until one of {@code type} arrives. */
+	public JsonNode nextOfType(String type, Duration timeout) throws InterruptedException {
+		long deadline = System.nanoTime() + timeout.toNanos();
+		while (true) {
+			long left = deadline - System.nanoTime();
+			JsonNode node = messages.poll(Math.max(0, left), TimeUnit.NANOSECONDS);
+			if (node == null) {
+				throw new AssertionError("No '" + type + "' message within " + timeout);
+			}
+			if (type.equals(node.path("type").asString())) {
+				return node;
+			}
+		}
+	}
+
+	/** Every message received until {@code count} ball messages have arrived. */
+	public java.util.List<JsonNode> untilBalls(int count, Duration timeout) throws InterruptedException {
+		java.util.List<JsonNode> all = new java.util.ArrayList<>();
+		long deadline = System.nanoTime() + timeout.toNanos();
+		int balls = 0;
+		while (balls < count) {
+			long left = deadline - System.nanoTime();
+			JsonNode node = messages.poll(Math.max(0, left), TimeUnit.NANOSECONDS);
+			if (node == null) {
+				throw new AssertionError("Only " + balls + " of " + count + " balls within " + timeout);
+			}
+			all.add(node);
+			if ("ball".equals(node.path("type").asString())) {
+				balls++;
+			}
+		}
+		return all;
+	}
+
 	public void sendJson(String json) {
 		socket.sendText(json, true).join();
 	}

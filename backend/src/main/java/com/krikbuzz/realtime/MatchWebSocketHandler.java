@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import com.krikbuzz.common.SinceParam;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -17,17 +19,15 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import com.krikbuzz.common.KrikbuzzProperties;
-
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Plain WebSocket endpoint at {@code /ws?matchId=<id>&since=<seq>} (no STOMP, no SockJS).
  *
- * <p>Phase 1 scope: validate the query, send {@code hello}, answer {@code ping} with
- * {@code pong}. Phase 3 adds the match hub: replay from {@code since}, live fan-out,
- * per-connection bounded queues and heartbeats. The connection rules here stay the same.
+ * <p>Validates the query, then hands the socket to the {@link MatchHub}, which sends
+ * {@code hello}, replays from {@code since}, goes live and answers {@code ping}. Rejected
+ * sockets get an {@code error} message before the close.
  */
 @Component
 public class MatchWebSocketHandler extends TextWebSocketHandler {
@@ -46,12 +46,12 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 
 	private final JsonMapper json;
 	private final Clock clock;
-	private final String instanceId;
+	private final MatchHub hub;
 
-	public MatchWebSocketHandler(JsonMapper json, Clock clock, KrikbuzzProperties props) {
+	public MatchWebSocketHandler(JsonMapper json, Clock clock, MatchHub hub) {
 		this.json = json;
 		this.clock = clock;
-		this.instanceId = props.instanceId();
+		this.hub = hub;
 	}
 
 	@Override
@@ -69,13 +69,7 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 			return;
 		}
 
-		Map<String, Object> hello = new LinkedHashMap<>();
-		hello.put("type", "hello");
-		hello.put("matchId", matchId);
-		hello.put("edition", 0);
-		hello.put("latestSeq", 0);
-		hello.put("instance", instanceId);
-		send(session, hello);
+		hub.register(session, since == null ? null : parseSince(since));
 	}
 
 	@Override
@@ -87,8 +81,13 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 			return; // Client messages are untrusted; ignore anything that is not JSON.
 		}
 		if ("ping".equals(node.path("type").asString(null))) {
-			send(session, new LinkedHashMap<>(Map.of("type", "pong")));
+			hub.pong(session);
 		}
+	}
+
+	@Override
+	public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+		hub.unregister(session);
 	}
 
 	@Override
@@ -128,12 +127,7 @@ public class MatchWebSocketHandler extends TextWebSocketHandler {
 
 	/** Returns the parsed value, or -1 if it is not a non-negative integer. */
 	static long parseSince(String raw) {
-		try {
-			long value = Long.parseLong(raw);
-			return value >= 0 ? value : -1;
-		} catch (NumberFormatException ex) {
-			return -1;
-		}
+		return SinceParam.parse(raw);
 	}
 
 }
