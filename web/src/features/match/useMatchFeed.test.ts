@@ -112,6 +112,17 @@ describe('useMatchFeed', () => {
     expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'innings_end' }))
   })
 
+  it('hands prediction windows, scores and leaderboards to the prediction handler', () => {
+    const onPrediction = vi.fn()
+    renderHook(() => useMatchFeed('demo', { onPrediction }, asWebSocket))
+    act(() => {
+      socket(0).serverSends({ type: 'prediction_window', edition: 1, innings: 1, over: 3, status: 'locked', ballSeq: 13, ts: 1 })
+      socket(0).serverSends({ type: 'prediction_scored', edition: 1, innings: 1, over: 2, runs: 7, bucket: '6-10', ballSeq: 12, ts: 1 })
+      socket(0).serverSends({ type: 'leaderboard', top: [], ts: 1 })
+    })
+    expect(onPrediction.mock.calls.map(([m]) => m.type)).toEqual(['prediction_window', 'prediction_scored', 'leaderboard'])
+  })
+
   it('stops retrying when the server rejects the match, using its error message', () => {
     const { result } = renderHook(() => useMatchFeed('nope', {}, asWebSocket))
     act(() => socket(0).serverSends({ type: 'error', code: 4404, error: 'not_found', message: 'Unknown match.', ts: 1 }))

@@ -6,6 +6,20 @@ import App from './App'
 import { ball } from './test/balls'
 import { FakeWebSocket } from './test/FakeWebSocket'
 
+/** A fresh, realistic response per URL (a Response body can only be read once). */
+function okFetch() {
+  return vi.fn((url: string) => {
+    const body = url.endsWith('/predictions/open')
+      ? { edition: 1, innings: 1, over: 1, ballsUntilLock: 0, myPrediction: null }
+      : url.endsWith('/leaderboard')
+        ? { leaderboard: [] }
+        : url.endsWith('/balls') || url.includes('/balls?')
+          ? { balls: [] }
+          : { status: 'ok' }
+    return Promise.resolve(new Response(JSON.stringify(body)))
+  })
+}
+
 function renderApp() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -35,7 +49,7 @@ describe('App shell', () => {
   })
 
   it('renders the four match tabs with Live selected', () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"status":"ok"}')))
+    vi.stubGlobal('fetch', okFetch())
     renderApp()
     const tabs = screen.getAllByRole('tab')
     expect(tabs.map((t) => t.textContent)).toEqual(['Live', 'Predict', 'Chat', 'Ask'])
@@ -44,7 +58,7 @@ describe('App shell', () => {
   })
 
   it('moves between tabs with arrow keys, Home and End', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"status":"ok"}')))
+    vi.stubGlobal('fetch', okFetch())
     const user = userEvent.setup()
     renderApp()
 
@@ -69,7 +83,7 @@ describe('App shell', () => {
   })
 
   it('shows live balls in the Live tab and announces a wicket', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response('{"status":"ok"}'))))
+    vi.stubGlobal('fetch', okFetch())
     renderApp()
     const ws = FakeWebSocket.instances[0]!
     act(() => {

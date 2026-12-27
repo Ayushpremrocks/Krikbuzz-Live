@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccountPanel } from './AccountPanel'
 import { getSession, setSession } from './session'
-import { fakeToken } from './session.test'
+import { fakeToken } from '../../test/tokens'
 
 function renderPanel() {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })

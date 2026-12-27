@@ -8,6 +8,8 @@ import { LiveFeed } from './features/match/LiveFeed'
 import { Scorebug } from './features/match/Scorebug'
 import { matchKey, useMatch } from './features/match/useMatch'
 import { useMatchFeed, type MatchFeed } from './features/match/useMatchFeed'
+import { predictKeys } from './features/predict/api'
+import { PredictPanel } from './features/predict/PredictPanel'
 import { useHealth } from './features/system/useHealth'
 
 type TabId = 'live' | 'predict' | 'chat' | 'ask'
@@ -56,7 +58,19 @@ export default function App() {
   const queryClient = useQueryClient()
   const match = useMatch(MATCH_ID)
   const refresh = () => void queryClient.invalidateQueries({ queryKey: matchKey(MATCH_ID) })
-  const live = useMatchFeed(MATCH_ID, { onEvent: refresh, onCaughtUp: refresh })
+  const refreshPredictions = () => void queryClient.invalidateQueries({ queryKey: ['predictions', MATCH_ID] })
+  const live = useMatchFeed(MATCH_ID, {
+    onEvent: refresh,
+    onCaughtUp: () => {
+      refresh()
+      refreshPredictions()
+      void queryClient.invalidateQueries({ queryKey: predictKeys.leaderboard(MATCH_ID) })
+    },
+    onPrediction: (m) => {
+      if (m.type === 'leaderboard') queryClient.setQueryData(predictKeys.leaderboard(MATCH_ID), { leaderboard: m.top })
+      else refreshPredictions()
+    },
+  })
 
   const tabs: TabDef<TabId>[] = [
     {
@@ -67,7 +81,7 @@ export default function App() {
     {
       id: 'predict',
       label: 'Predict',
-      panel: <EmptyState title="Call the next over">Pick how many runs the next over brings before the first ball and climb the leaderboard.</EmptyState>,
+      panel: <PredictPanel matchId={MATCH_ID} />,
     },
     {
       id: 'chat',

@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { apiFetch, ApiError } from '../../lib/api'
 import { setSession, useSession, type Session } from './session'
+import { onSignInRequest } from './signInRequest'
 
 type Mode = 'signin' | 'signup'
 
@@ -51,6 +52,15 @@ export function AccountPanel() {
   useEffect(() => {
     if (open) firstField.current?.focus()
   }, [open, mode])
+
+  useEffect(
+    () =>
+      onSignInRequest(() => {
+        setMode('signin')
+        setOpen(true)
+      }),
+    [],
+  )
 
   if (session) {
     return (

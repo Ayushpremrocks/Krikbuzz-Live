@@ -1,10 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { authHeader, getSession, loadSession, setSession, tokenExpiresAt, type Session } from './session'
+import { fakeToken } from '../../test/tokens'
 
-export function fakeToken(expSeconds: number): string {
-  const b64url = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-  return `${b64url({ alg: 'HS256' })}.${b64url({ sub: '1', exp: expSeconds })}.signature`
-}
 
 const NOW = Date.UTC(2026, 11, 27, 10, 0, 0)
 const user = { id: 1, email: 'fan@example.com', name: 'Fan', role: 'fan' as const }

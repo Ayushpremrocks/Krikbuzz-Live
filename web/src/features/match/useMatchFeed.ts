@@ -29,7 +29,17 @@ const BASE_BACKOFF_MS = 500
 const MAX_BACKOFF_MS = 15_000
 const PERMANENT = new Set([4400, 4404])
 
-type Handlers = { onEvent?: (e: MatchEventMsg) => void; onCaughtUp?: () => void }
+export type PredictionMsg =
+  | { type: 'prediction_window'; edition: number; innings: number; over: number; status: 'open' | 'locked'; ballSeq: number }
+  | { type: 'prediction_scored'; edition: number; innings: number; over: number; runs: number; bucket: string; ballSeq: number }
+  | { type: 'leaderboard'; top: { rank: number; userId: number; name: string; points: number; predictions: number }[] }
+
+type Handlers = {
+  onEvent?: (e: MatchEventMsg) => void
+  onCaughtUp?: () => void
+  /** prediction_window, prediction_scored and leaderboard messages. */
+  onPrediction?: (m: PredictionMsg) => void
+}
 
 export function useMatchFeed(matchId = 'demo', handlers: Handlers = {}, Socket: typeof WebSocket = WebSocket): MatchFeed {
   const [state, setState] = useState<MatchFeed>({
@@ -126,6 +136,11 @@ export function useMatchFeed(matchId = 'demo', handlers: Handlers = {}, Socket: 
             break
           case 'match_event':
             handlersRef.current.onEvent?.(msg as unknown as MatchEventMsg)
+            break
+          case 'prediction_window':
+          case 'prediction_scored':
+          case 'leaderboard':
+            handlersRef.current.onPrediction?.(msg as unknown as PredictionMsg)
             break
           case 'pong':
             if (pingSentAt !== null) commit({ rttMs: Math.round(performance.now() - pingSentAt) })
