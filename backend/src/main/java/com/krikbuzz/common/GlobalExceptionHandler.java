@@ -23,6 +23,11 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ApiError> api(ApiException ex) {
+		if (ex instanceof RetryAfter wait) {
+			return ResponseEntity.status(ex.status())
+				.header("Retry-After", Long.toString(wait.retryAfterSeconds()))
+				.body(new ApiError(ex.code(), ex.getMessage()));
+		}
 		return error(ex.status(), ex.code(), ex.getMessage());
 	}
 
