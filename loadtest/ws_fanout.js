@@ -4,8 +4,9 @@
 //
 //   docker run --rm -i -e BASE_URL=https://<host> -e FANS=50 -e DURATION=60 grafana/k6 run - < loadtest/ws_fanout.js
 //
-// Latency is receive time minus the server's send time (`ts`, epoch ms), so it includes clock
-// skew between this machine and the server (NTP keeps that to a few ms).
+// Latency is receive time minus the server's send time (`ts`, epoch ms), corrected for clock
+// offset: each socket pings, and the pong with the shortest round trip gives the server's clock
+// relative to ours (NTP style). Without that, a skewed client clock shows up as latency.
 import { WebSocket } from 'k6/websockets'
 import { setTimeout } from 'k6/timers'
 import { Counter, Trend } from 'k6/metrics'
@@ -23,6 +24,7 @@ const replayed = new Counter('balls_replayed')
 const replayBad = new Counter('replay_failures')
 const opened = new Counter('sockets_opened')
 const closedEarly = new Counter('sockets_closed_early')
+const clockOffset = new Trend('clock_offset_ms')
 
 export const options = {
   scenarios: {
@@ -50,11 +52,40 @@ function follow(since, seconds, isReplay) {
     let done = false
     const url = `${BASE}/ws?matchId=demo${since === null ? '' : `&since=${since}`}`
     const ws = new WebSocket(url)
-    ws.onopen = () => opened.add(1)
+    // Clock offset (server - client) from the fastest pong; latencies wait until 3 pongs are in.
+    let offset = null
+    let bestRtt = Infinity
+    let pongs = 0
+    let pingAt = 0
+    const pending = []
+    const record = (ms) => (pongs >= 3 ? latency.add(ms + offset) : pending.push(ms))
+    const ping = () => {
+      if (done) return
+      pingAt = Date.now()
+      ws.send(JSON.stringify({ type: 'ping' }))
+      setTimeout(ping, pongs < 3 ? 300 : 5000)
+    }
+    ws.onopen = () => {
+      opened.add(1)
+      ping()
+    }
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data)
-      if (m.type !== 'ball') return
       const now = Date.now()
+      if (m.type === 'pong') {
+        const rtt = now - pingAt
+        if (rtt < bestRtt) {
+          bestRtt = rtt
+          offset = m.ts - (pingAt + rtt / 2)
+        }
+        pongs++
+        if (pongs === 3) {
+          clockOffset.add(offset)
+          pending.splice(0).forEach((ms) => latency.add(ms + offset))
+        }
+        return
+      }
+      if (m.type !== 'ball') return
       if (isReplay && firstBall && m.seq !== since + 1) replayBad.add(1)
       if (last !== null) {
         if (m.seq <= last) dupes.add(1)
@@ -64,7 +95,7 @@ function follow(since, seconds, isReplay) {
       last = Math.max(last ?? 0, m.seq)
       balls.add(1)
       // Replayed balls are old by design: only live ones count toward latency.
-      if (now - m.ts < 5000 && !(isReplay && m.seq <= since + 3)) latency.add(now - m.ts)
+      if (!(isReplay && m.seq <= since + 3) && (offset === null || now - m.ts + offset < 5000)) record(now - m.ts)
       else if (isReplay) replayed.add(1)
     }
     ws.onclose = () => {

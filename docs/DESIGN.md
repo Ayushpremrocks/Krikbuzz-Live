@@ -99,7 +99,8 @@ The things that **don't** break first are the ones designed for it: the single w
 
 | Where | Fans | Deliveries | p95 latency | Max | Gaps / dupes / replay failures |
 |---|---|---|---|---|---|
+| **Live link (Render free, 1 instance, 0.1 CPU), from India** | 50 | 1,191 | 77.5 ms | 372 ms | 0 / 0 / 0 |
 | Local stack (2 instances) | 50 | 597 | 9 ms | 13 ms | 0 / 0 / 0 |
 | Local stack (2 instances) | 1,000 | 23,958 | 64 ms | 163 ms | 0 / 0 / 0 |
 
-Each fan follows the match, goes offline for 3 s, reconnects with `since` and must get every missed ball in order. Run it with `loadtest/ws_fanout.js` (see the README).
+Each fan follows the match, goes offline for 3 s, reconnects with `since` and must get every missed ball in order. Latency is corrected for clock offset by ping/pong (this machine's clock was 756 ms off Render's, which would otherwise read as latency). Run it with `loadtest/ws_fanout.js` (see the README).

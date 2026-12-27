@@ -59,10 +59,11 @@ For development: `mvn -f backend spring-boot:run` and `npm --prefix web run dev`
 | WebSocket fan-out load (k6) | `docker run --rm -i -e BASE_URL=http://localhost -e FANS=1000 grafana/k6 run - < loadtest/ws_fanout.js` | see below |
 | Crash failover | `node scripts/failover_proof.mjs http://localhost 110` and meanwhile `scripts/kill_holder.sh` | worst ball gap 2.83 s (limit 3 s) |
 
-**Load test.** Each fan follows the match, goes offline for 3 s, then reconnects with `since`:
+**Load test.** Each fan follows the match, goes offline for 3 s, then reconnects with `since`. Latency is corrected for clock offset with ping/pong:
 
 | Where | Fans | Deliveries | p95 | Max | Gaps / dupes / replay failures |
 |---|---|---|---|---|---|
+| **Live link (Render free, 1 instance, 0.1 CPU), from India** | 50 | 1,191 | 77.5 ms | 372 ms | 0 / 0 / 0 |
 | Local stack (2 instances) | 1,000 | 23,958 | 64 ms | 163 ms | 0 / 0 / 0 |
 
 ## Deployment
