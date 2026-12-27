@@ -1,5 +1,5 @@
 import { EmptyState } from '../../components/EmptyState'
-import { chipText, currentOver, deliveryLabel, WICKET_WORDS, type FeedState } from './feed'
+import { chipText, currentOver, deliveryLabel, isModelLine, WICKET_WORDS, type FeedState } from './feed'
 import type { BallMsg } from './types'
 import type { FeedStatus } from './useMatchFeed'
 
@@ -97,7 +97,16 @@ export function LiveFeed({ feed, status, failure }: { feed: FeedState; status: F
                       <strong className="font-semibold">{describe(b)}</strong>
                       {b.freeHit ? <span className="ml-2 rounded bg-saffron-400 px-1.5 text-xs font-bold text-night-950">FREE HIT</span> : null}
                     </p>
-                    {feed.commentary[b.seq] ? <p className="mt-1 text-sm text-chalk/90">{feed.commentary[b.seq]}</p> : null}
+                    {feed.commentary[b.seq] ? (
+                      <p className="mt-1 text-sm text-chalk/90">
+                        {feed.commentary[b.seq]}
+                        {isModelLine(feed, b.seq) ? (
+                          <span className="ml-1.5 rounded bg-six-400/25 px-1 align-middle text-[10px] font-bold uppercase tracking-wider text-six-400">
+                            AI<span className="sr-only"> commentary, checked against the ball data</span>
+                          </span>
+                        ) : null}
+                      </p>
+                    ) : null}
                   </div>
                   <span className="shrink-0 text-xs tabular-nums text-mist">
                     {b.score.runs}/{b.score.wickets}

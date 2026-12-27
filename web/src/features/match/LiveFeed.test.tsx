@@ -22,6 +22,16 @@ const summary: MatchSummary = {
 }
 
 describe('LiveFeed', () => {
+  it('marks model-written commentary with an AI badge, and template lines without one', () => {
+    let feed = addBall(emptyFeed, ball(1, 3, 1, { commentary: 'Tidy over.', commentarySource: 'template' }))
+    feed = addBall(feed, ball(2, 3, 2))
+    feed = addCommentary(feed, 2, 'Beaten outside off by Dhillon.', 'groq')
+    render(<LiveFeed feed={feed} status="live" failure={null} />)
+    const items = within(screen.getByRole('list', { name: 'Recent deliveries, newest first' })).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('AI commentary, checked against the ball data')
+    expect(items[1]).not.toHaveTextContent('AI')
+  })
+
   it('shows the newest delivery first with its commentary, and this over as chips', () => {
     let feed = addBall(emptyFeed, ball(1, 3, 1))
     feed = addBall(feed, ball(2, 3, 2, { runsBat: 6, totalRuns: 6 }))

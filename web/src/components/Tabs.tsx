@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { ErrorBoundary } from './ErrorBoundary'
 
 export interface TabDef<Id extends string> {
   id: Id
@@ -11,13 +12,15 @@ interface TabsProps<Id extends string> {
   selected: Id
   onSelect: (id: Id) => void
   label: string
+  /** Rendered above the tab list, inside the same sticky bar (e.g. a compact score). */
+  above?: ReactNode
 }
 
 /**
  * WAI-ARIA tabs with automatic activation. Arrow keys move between tabs, Home
  * and End jump to the ends, and only the selected tab is in the Tab order.
  */
-export function Tabs<Id extends string>({ tabs, selected, onSelect, label }: TabsProps<Id>) {
+export function Tabs<Id extends string>({ tabs, selected, onSelect, label, above }: TabsProps<Id>) {
   const refs = useRef(new Map<Id, HTMLButtonElement>())
 
   const focusAt = (index: number) => {
@@ -37,11 +40,9 @@ export function Tabs<Id extends string>({ tabs, selected, onSelect, label }: Tab
 
   return (
     <div>
-      <div
-        role="tablist"
-        aria-label={label}
-        className="sticky top-[var(--scorebar-h,0px)] z-10 grid grid-cols-4 border-b border-night-700 bg-night-900/95 backdrop-blur"
-      >
+      <div className="sticky top-0 z-20 border-b border-night-700 bg-night-900/95 backdrop-blur">
+      {above}
+      <div role="tablist" aria-label={label} className="grid grid-flow-col auto-cols-fr">
         {tabs.map((tab, index) => {
           const isSelected = tab.id === selected
           return (
@@ -59,7 +60,7 @@ export function Tabs<Id extends string>({ tabs, selected, onSelect, label }: Tab
               tabIndex={isSelected ? 0 : -1}
               onClick={() => onSelect(tab.id)}
               onKeyDown={(e) => onKeyDown(e, index)}
-              className={`min-h-12 font-display text-base font-semibold uppercase tracking-wider transition-colors ${
+              className={`min-h-12 px-1 font-display text-[15px] font-semibold uppercase tracking-wide transition-colors sm:text-base sm:tracking-wider ${
                 isSelected
                   ? 'border-b-[3px] border-saffron-400 text-chalk'
                   : 'border-b-[3px] border-transparent text-mist hover:text-chalk'
@@ -69,6 +70,7 @@ export function Tabs<Id extends string>({ tabs, selected, onSelect, label }: Tab
             </button>
           )
         })}
+      </div>
       </div>
       {tabs.map((tab) => (
         <div
@@ -80,7 +82,7 @@ export function Tabs<Id extends string>({ tabs, selected, onSelect, label }: Tab
           tabIndex={0}
           className="px-4 py-5"
         >
-          {tab.id === selected ? tab.panel : null}
+          {tab.id === selected ? <ErrorBoundary area={`the ${tab.label} tab`}>{tab.panel}</ErrorBoundary> : null}
         </div>
       ))}
     </div>

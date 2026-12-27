@@ -99,6 +99,33 @@ describe('useMatchFeed', () => {
     expect(result.current.announcement).toBe('Wicket! Arjun Mehra bowled. Score 10 for 1.')
   })
 
+  it('flags live wickets and boundaries as moments, never replayed ones', () => {
+    const { result } = renderHook(() => useMatchFeed('demo', {}, asWebSocket))
+    act(() => {
+      socket(0).serverSends({ type: 'hello', latestSeq: 0, ts: 1 })
+      socket(0).serverSends(ball(1, 1, 1, { runsBat: 6, totalRuns: 6 }))
+    })
+    expect(result.current.moment).toBeNull()
+    act(() => {
+      socket(0).serverSends({ type: 'caught_up', lastSeq: 1, ts: 1 })
+      socket(0).serverSends(ball(2, 1, 2, { runsBat: 4, totalRuns: 4 }))
+    })
+    expect(result.current.moment).toEqual({ kind: 'four', seq: 2 })
+    act(() => socket(0).serverSends(ball(3, 1, 3, { extras: { type: 'bye', runs: 4 }, totalRuns: 4 })))
+    expect(result.current.moment).toEqual({ kind: 'four', seq: 2 })
+    act(() => socket(0).serverSends(ball(4, 1, 4, { wicket: { kind: 'caught', playerOut: 'Arjun Mehra', fielder: 'X' } })))
+    expect(result.current.moment).toEqual({ kind: 'wicket', seq: 4 })
+  })
+
+  it('keeps who wrote each commentary line', () => {
+    const { result } = renderHook(() => useMatchFeed('demo', {}, asWebSocket))
+    act(() => {
+      socket(0).serverSends(ball(1))
+      socket(0).serverSends({ type: 'commentary', ballSeq: 1, text: 'Beaten!', source: 'gemini', ts: 2 })
+    })
+    expect(result.current.feed.sources[1]).toBe('gemini')
+  })
+
   it('attaches commentary to its ball and reports match events', () => {
     const onEvent = vi.fn()
     const { result } = renderHook(() => useMatchFeed('demo', { onEvent }, asWebSocket))

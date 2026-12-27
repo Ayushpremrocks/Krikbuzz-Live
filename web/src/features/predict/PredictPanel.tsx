@@ -168,7 +168,7 @@ export function Leaderboard({ matchId }: { matchId: string }) {
                   {r.name}
                   {me ? <span className="ml-1 text-xs text-saffron-300">(you)</span> : null}
                 </span>
-                <span className="text-xs text-mist">{r.predictions} calls</span>
+                <span className="text-xs text-mist">{r.predictions} {r.predictions === 1 ? 'call' : 'calls'}</span>
                 <span className="w-12 text-right font-display text-lg font-bold tabular-nums">{r.points}</span>
               </li>
             )

@@ -21,6 +21,21 @@ export interface MatchFeed {
   announcement: string
   /** Set once the server rejected the match itself. */
   failure: string | null
+  /** The latest live wicket, six or four (never a replayed one), for the on-screen moment. */
+  moment: Moment | null
+}
+
+export interface Moment {
+  kind: 'wicket' | 'six' | 'four'
+  seq: number
+}
+
+export function momentOf(ball: BallMsg): Moment | null {
+  if (ball.wicket) return { kind: 'wicket', seq: ball.seq }
+  const offBat = !ball.extras || ball.extras.type === 'noball'
+  if (offBat && ball.runsBat === 6) return { kind: 'six', seq: ball.seq }
+  if (offBat && ball.runsBat === 4) return { kind: 'four', seq: ball.seq }
+  return null
 }
 
 export const BACKFILL_BALLS = 36
@@ -58,6 +73,7 @@ export function useMatchFeed(matchId = 'demo', handlers: Handlers = {}, Socket: 
     rttMs: null,
     announcement: '',
     failure: null,
+    moment: null,
   })
   const handlersRef = useRef(handlers)
   handlersRef.current = handlers
@@ -94,7 +110,8 @@ export function useMatchFeed(matchId = 'demo', handlers: Handlers = {}, Socket: 
       if (live && isGap(feed, ball)) fetchSince(feed.lastSeq)
       feed = addBall(feed, ball)
       const said = live ? (wicketAnnouncement(ball) ?? overSummary(feed, ball)) : null
-      commit(said ? { announcement: said } : {})
+      const moment = live ? momentOf(ball) : null
+      commit({ ...(said ? { announcement: said } : {}), ...(moment ? { moment } : {}) })
     }
 
     const connect = () => {
@@ -140,7 +157,7 @@ export function useMatchFeed(matchId = 'demo', handlers: Handlers = {}, Socket: 
             onBall(msg as unknown as BallMsg)
             break
           case 'commentary':
-            feed = addCommentary(feed, Number(msg.ballSeq), String(msg.text ?? ''))
+            feed = addCommentary(feed, Number(msg.ballSeq), String(msg.text ?? ''), typeof msg.source === 'string' ? msg.source : undefined)
             commit()
             break
           case 'match_event':

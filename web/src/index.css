@@ -44,3 +44,22 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Moment banner: a quick slide-and-settle, like a TV graphic. Reduced motion skips it (above). */
+@keyframes moment-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.moment-in {
+  animation: moment-in 260ms ease-out both;
+}

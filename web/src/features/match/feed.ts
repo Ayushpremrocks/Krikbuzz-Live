@@ -11,11 +11,13 @@ export interface FeedState {
   /** Current edition only, ascending by seq, capped. */
   balls: BallMsg[]
   commentary: Record<number, string>
+  /** Who wrote each line: "template", or the model provider. */
+  sources: Record<number, string>
 }
 
 export const FEED_CAP = 150
 
-export const emptyFeed: FeedState = { edition: null, lastSeq: 0, balls: [], commentary: {} }
+export const emptyFeed: FeedState = { edition: null, lastSeq: 0, balls: [], commentary: {}, sources: {} }
 
 /** Merge one ball. Duplicates and balls from an older edition are ignored. */
 export function addBall(state: FeedState, ball: BallMsg): FeedState {
@@ -33,13 +35,22 @@ export function addBall(state: FeedState, ball: BallMsg): FeedState {
   if (next.length > FEED_CAP) next = next.slice(next.length - FEED_CAP)
 
   const commentary = newEdition ? {} : { ...state.commentary }
+  const sources = newEdition ? {} : { ...state.sources }
   if (ball.commentary) commentary[ball.seq] = ball.commentary
-  return { edition: ball.edition, lastSeq: Math.max(state.lastSeq, ball.seq), balls: next, commentary }
+  if (ball.commentary && ball.commentarySource) sources[ball.seq] = ball.commentarySource
+  return { edition: ball.edition, lastSeq: Math.max(state.lastSeq, ball.seq), balls: next, commentary, sources }
 }
 
-export function addCommentary(state: FeedState, ballSeq: number, text: string): FeedState {
-  if (state.commentary[ballSeq] === text) return state
-  return { ...state, commentary: { ...state.commentary, [ballSeq]: text } }
+export function addCommentary(state: FeedState, ballSeq: number, text: string, source?: string): FeedState {
+  if (state.commentary[ballSeq] === text && (source === undefined || state.sources[ballSeq] === source)) return state
+  const sources = source === undefined ? state.sources : { ...state.sources, [ballSeq]: source }
+  return { ...state, commentary: { ...state.commentary, [ballSeq]: text }, sources }
+}
+
+/** True when a model (not a template) wrote this ball's line. */
+export function isModelLine(state: FeedState, seq: number): boolean {
+  const source = state.sources[seq]
+  return source !== undefined && source !== 'template'
 }
 
 /** True when a live ball skips past the next expected seq, so the client must resync. */

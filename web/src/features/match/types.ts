@@ -23,6 +23,8 @@ export interface BallMsg {
   ts?: number
   /** Present on REST balls only. */
   commentary?: string | null
+  /** REST only: "gemini", "groq" or "template". */
+  commentarySource?: string | null
 }
 
 export interface MatchEventMsg {
@@ -59,4 +61,53 @@ export interface MatchSummary {
   } | null
   result?: string | null
   innings?: { innings: number; team: string; runs: number; wickets: number; overs: string }[]
+  /** Present on the detail endpoint; null before the first edition. */
+  scorecard?: ScorecardData | null
+}
+
+/** `scorecard` from GET /api/matches/:id (the same pure function as the server's scorecard). */
+export interface BattingRow {
+  name: string
+  runs: number
+  balls: number
+  fours: number
+  sixes: number
+  strikeRate: number
+  dismissal: string
+}
+
+export interface BowlingRow {
+  name: string
+  overs: string
+  maidens: number
+  runs: number
+  wickets: number
+  economy: number
+  wides: number
+  noballs: number
+}
+
+export interface InningsCard {
+  number: number
+  battingTeam: string
+  bowlingTeam: string
+  runs: number
+  wickets: number
+  overs: string
+  runRate: number
+  extras: { wides: number; noballs: number; byes: number; legbyes: number; total: number }
+  batting: BattingRow[]
+  didNotBat: string[]
+  bowling: BowlingRow[]
+  fallOfWickets: { wicket: number; runs: number; overs: string; player: string }[]
+  partnershipRuns: number
+  partnershipBalls: number
+  complete: boolean
+}
+
+export interface ScorecardData {
+  innings: InningsCard[]
+  target: number | null
+  result: string | null
+  complete: boolean
 }

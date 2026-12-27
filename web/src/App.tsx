@@ -1,10 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { StatusPill } from './components/StatusPill'
 import { Tabs, type TabDef } from './components/Tabs'
 import { AskPanel } from './features/ask/AskPanel'
 import { AccountPanel } from './features/auth/AccountPanel'
 import { LiveFeed } from './features/match/LiveFeed'
+import { MomentBanner } from './features/match/MomentBanner'
+import { ScorecardPanel } from './features/match/ScorecardPanel'
+import { ScoreStrip, useOnScreen } from './features/match/ScoreStrip'
 import { Scorebug } from './features/match/Scorebug'
 import { matchKey, useMatch } from './features/match/useMatch'
 import { useMatchFeed, type MatchFeed } from './features/match/useMatchFeed'
@@ -14,7 +17,7 @@ import { predictKeys } from './features/predict/api'
 import { PredictPanel } from './features/predict/PredictPanel'
 import { useHealth } from './features/system/useHealth'
 
-type TabId = 'live' | 'predict' | 'chat' | 'ask'
+type TabId = 'live' | 'card' | 'predict' | 'chat' | 'ask'
 
 const MATCH_ID = 'demo'
 
@@ -57,6 +60,8 @@ function SystemStatus({ probe }: { probe: MatchFeed }) {
 
 export default function App() {
   const [tab, setTab] = useState<TabId>('live')
+  const scorebugRef = useRef<HTMLDivElement>(null)
+  const scorebugOnScreen = useOnScreen(scorebugRef)
   const queryClient = useQueryClient()
   const match = useMatch(MATCH_ID)
   const refresh = () => void queryClient.invalidateQueries({ queryKey: matchKey(MATCH_ID) })
@@ -83,6 +88,11 @@ export default function App() {
       panel: <LiveFeed feed={live.feed} status={live.status} failure={live.failure} />,
     },
     {
+      id: 'card',
+      label: 'Scorecard',
+      panel: <ScorecardPanel matchId={MATCH_ID} offline={live.status === 'offline'} lastSeq={live.feed.lastSeq} />,
+    },
+    {
       id: 'predict',
       label: 'Predict',
       panel: <PredictPanel matchId={MATCH_ID} />,
@@ -101,7 +111,7 @@ export default function App() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col bg-night-900 shadow-2xl shadow-black/40">
-      <header className="sticky top-0 z-20 border-b border-night-700 bg-gradient-to-b from-night-800 to-night-900 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <header className="border-b border-night-700 bg-gradient-to-b from-night-800 to-night-900 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-bold uppercase italic leading-none tracking-wide">
             Krik<span className="text-saffron-400">buzz</span> <span className="sr-only">Live</span>
@@ -113,11 +123,12 @@ export default function App() {
         <div className="mt-3">
           <AccountPanel />
         </div>
-        <div className="mt-3 rounded-xl bg-night-950/60 p-3 ring-1 ring-night-700">
+        <div ref={scorebugRef} className="relative mt-3 rounded-xl bg-night-950/60 p-3 ring-1 ring-night-700">
           <Scorebug match={match.data} last={live.feed.balls.at(-1)} pending={match.isPending} error={match.isError} />
           <div className="mt-2">
             <SystemStatus probe={live} />
           </div>
+          <MomentBanner moment={live.moment} />
         </div>
       </header>
       {/* Wickets and over summaries only, announced politely. */}
@@ -125,7 +136,13 @@ export default function App() {
         {live.announcement}
       </div>
       <main className="flex-1">
-        <Tabs label="Match centre" tabs={tabs} selected={tab} onSelect={setTab} />
+        <Tabs
+          label="Match centre"
+          tabs={tabs}
+          selected={tab}
+          onSelect={setTab}
+          above={<ScoreStrip last={live.feed.balls.at(-1)} visible={!scorebugOnScreen} />}
+        />
       </main>
     </div>
   )

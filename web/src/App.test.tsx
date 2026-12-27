@@ -48,11 +48,11 @@ describe('App shell', () => {
     expect(await screen.findByText('API offline', {}, { timeout: 3000 })).toBeInTheDocument()
   })
 
-  it('renders the four match tabs with Live selected', () => {
+  it('renders the five match tabs with Live selected', () => {
     vi.stubGlobal('fetch', okFetch())
     renderApp()
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((t) => t.textContent)).toEqual(['Live', 'Predict', 'Chat', 'Ask'])
+    expect(tabs.map((t) => t.textContent)).toEqual(['Live', 'Scorecard', 'Predict', 'Chat', 'Ask'])
     expect(screen.getByRole('tab', { name: 'Live' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Live')
   })
@@ -69,8 +69,8 @@ describe('App shell', () => {
     expect(screen.getByRole('tab', { name: 'Live' })).toHaveFocus()
 
     await user.keyboard('{ArrowRight}')
-    expect(screen.getByRole('tab', { name: 'Predict' })).toHaveFocus()
-    expect(screen.getByRole('tab', { name: 'Predict' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Scorecard' })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: 'Scorecard' })).toHaveAttribute('aria-selected', 'true')
 
     await user.keyboard('{End}')
     expect(screen.getByRole('tab', { name: 'Ask' })).toHaveFocus()
